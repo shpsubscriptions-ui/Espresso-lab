@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Espresso Lab</title>
+  <meta name="theme-color" content="#1a120c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Espresso Lab">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="ambient" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="grain"></span></div>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <ellipse cx="16" cy="16" rx="9.5" ry="13.5" transform="rotate(30 16 16)" fill="url(#lg)"/>
+      <path d="M11.5 5.5c6 6 3.5 14.5 9 21" stroke="var(--bg)" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>
+    </svg>
+    <div>
+      <div class="brand-name">Espresso <b>Lab</b></div>
+      <div class="brand-sub">dial-in studio <span id="version" class="pill">v—</span></div>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-view="dial" role="tab" type="button">Dial-in</button>
+    <button class="tab" data-view="buscar" role="tab" type="button"><span class="lg-txt">¿Qué buscas?</span><span class="sm-txt">Buscar</span></button>
+    <button class="tab" data-view="hist" role="tab" type="button">Historial</button>
+    <button class="tab" data-view="cal" role="tab" type="button"><span class="lg-txt">Calibración</span><span class="sm-txt">Molino</span></button>
+    <button class="tab" data-view="ajustes" role="tab" type="button" aria-label="Ajustes">
+      <svg class="gear" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="tab-txt">Ajustes</span>
+    </button>
+    <span class="tab-ink" aria-hidden="true"></span>
+  </nav>
+  <button id="themeBtn" class="icon-btn" type="button" title="Cambiar tema" aria-label="Cambiar tema">
+    <svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+  </button>
+</header>
+
+<main>
+<!-- =============================== DIAL-IN =============================== -->
+<section id="view-dial" class="view active">
+  <div class="dial-grid">
+
+    <!-- ---------- Columna izquierda: entrada ---------- -->
+    <div class="col-in">
+      <article class="card">
+        <header class="card-h"><span class="step">1</span><h2>Café</h2><span class="hint">una vez por paquete</span></header>
+        <div class="field">
+          <label for="cafe">Nombre</label>
+          <div class="ac" id="cafeAc">
+            <input id="cafe" placeholder="Escribe o elige un café…" autocomplete="off" spellcheck="false"
+                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cafeList">
+            <ul class="ac-list" id="cafeList" role="listbox" hidden></ul>
+          </div>
+          <span class="ac-badge" id="cafeBadge" aria-live="polite" hidden></span>
+        </div>
+        <div class="field">
+          <label for="origen">Origen</label>
+          <input id="origen" placeholder="Etiopía, lavado…" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="notasEsp">Notas del tostador <i class="tip" title="Lo que dice el paquete. Es solo referencia: lo que tú buscas se elige en el paso 2.">?</i></label>
+          <input id="notasEsp" placeholder="cacao, limón, caramelo…" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="fechaTueste">Fecha de tueste <i class="tip" title="Viene impresa en el paquete. Solo genera avisos de frescura; no cambia la receta.">?</i></label>
+          <div class="date-row">
+            <input id="fechaTueste" type="date">
+            <span class="age" id="tuesteEdad" aria-live="polite"></span>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl">Tueste</span>
+          <div class="seg roast" id="tueste"></div>
+        </div>
+      </article>
+
+      <article class="card">
+        <header class="card-h"><span class="step">2</span><h2>Hoy busco</h2><span class="hint">lo que quieres en este shot</span></header>
+        <div class="chips" id="perfil"></div>
+        <p class="roaster" id="roasterHint" hidden></p>
+      </article>
+
+      <article class="card">
+        <header class="card-h"><span class="step">3</span><h2>Receta</h2>
+          <span class="pill mode" id="modeTag" hidden title="La máquina corta sola: solo controlas molienda y dosis">auto-stop</span>
+          <span class="hint" id="grindHint"></span></header>
+        <div class="instruments">
+          <div class="inst" data-key="molienda">
+            <span class="inst-l">Molienda</span>
+            <div class="inst-row"><button class="stp" data-d="-1" type="button" aria-label="Menos">−</button>
+              <input id="molienda" inputmode="decimal" placeholder="—"><button class="stp" data-d="1" type="button" aria-label="Más">+</button></div>
+            <span class="inst-u">nº</span>
+          </div>
+          <div class="inst" data-key="dosis">
+            <span class="inst-l">Dosis</span>
+            <div class="inst-row"><button class="stp" data-d="-1" type="button" aria-label="Menos">−</button>
+              <input id="dosis" inputmode="decimal" placeholder="—"><button class="stp" data-d="1" type="button" aria-label="Más">+</button></div>
+            <span class="inst-u">g café</span>
+          </div>
+          <div class="inst" data-key="tiempo">
+            <span class="inst-l">Tiempo</span>
+            <div class="inst-row"><button class="stp" data-d="-1" type="button" aria-label="Menos">−</button>
+              <input id="tiempo" inputmode="decimal" placeholder="—"><button class="stp" data-d="1" type="button" aria-label="Más">+</button></div>
+            <span class="inst-u">segundos</span>
+          </div>
+          <div class="inst" data-key="peso">
+            <span class="inst-l">Peso</span>
+            <div class="inst-row"><button class="stp" data-d="-1" type="button" aria-label="Menos">−</button>
+              <input id="peso" inputmode="decimal" placeholder="—"><button class="stp" data-d="1" type="button" aria-label="Más">+</button></div>
+            <span class="inst-u">g líquido</span>
+          </div>
+        </div>
+        <div class="live">
+          <svg class="cup" viewBox="0 0 120 100" aria-hidden="true">
+            <defs>
+              <clipPath id="cupClip"><path d="M18 22 h70 l-7 52 q-2 12 -14 12 h-28 q-12 0 -14 -12z"/></clipPath>
+              <linearGradient id="coffeeG" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#c98a4b"/><stop offset=".12" stop-color="#8a5228"/><stop offset="1" stop-color="#2b160b"/>
+              </linearGradient>
+            </defs>
+            <g clip-path="url(#cupClip)">
+              <rect id="cupFill" x="10" y="86" width="90" height="70" fill="url(#coffeeG)"/>
+              <path id="cupWave" d="" fill="#d9a066" opacity=".55"/>
+            </g>
+            <line id="cupTarget" x1="16" x2="90" y1="40" y2="40" class="cup-target"/>
+            <path d="M18 22 h70 l-7 52 q-2 12 -14 12 h-28 q-12 0 -14 -12z" class="cup-line"/>
+            <path d="M87 34 q18 0 16 16 q-2 14 -20 14" class="cup-line"/>
+            <path d="M10 92 h90" class="cup-line" opacity=".5"/>
+          </svg>
+          <div class="live-stats">
+            <div><span class="big" id="ratioOut">—</span><small>ratio</small></div>
+            <div><span class="big" id="caudalOut">—</span><small>g/s caudal</small></div>
+            <div><span class="big" id="objOut">—</span><small id="objLbl">peso objetivo</small></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <header class="card-h"><span class="step">4</span><h2>Cata</h2><span class="hint">lo que de verdad ha salido</span></header>
+        <div class="field">
+          <span class="lbl">¿Qué notaste? <i class="tip" title="Marca todas las que notes. Una acidez cítrica AGRADABLE va aquí; si era agria y punzante, es un defecto.">?</i></span>
+          <div class="chips" id="notasCata"></div>
+        </div>
+        <div class="field">
+          <span class="lbl">Defecto</span>
+          <div class="seg defect" id="defecto"></div>
+          <span class="mini">Agrio = punzante, salado, se corta rápido · Áspero = seca la boca, quemado</span>
+        </div>
+        <div class="field intensity" id="intensityField">
+          <span class="lbl">Intensidad del defecto</span>
+          <div class="pips" id="intensidad">
+            <button type="button" data-v="1">Leve</button><button type="button" data-v="2">Medio</button><button type="button" data-v="3">Fuerte</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl">Cuerpo</span>
+          <div class="body-scale" id="cuerpo">
+            <button type="button" data-v="-2">Aguado</button><button type="button" data-v="-1">Ligero</button>
+            <button type="button" data-v="0">Bien</button><button type="button" data-v="1">Denso</button><button type="button" data-v="2">Muy denso</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl">¿Te ha gustado?</span>
+          <div class="beans" id="gusto"></div>
+        </div>
+        <div class="switches">
+          <label class="switch"><input type="checkbox" id="plano"><span class="track"></span>Plano / sin notas</label>
+          <label class="switch"><input type="checkbox" id="canalizacion"><span class="track"></span>Agrio y áspero a la vez / chorro irregular</label>
+        </div>
+        <div class="field">
+          <label for="notas">Comentario</label>
+          <input id="notas" placeholder="Opcional" autocomplete="off">
+        </div>
+      </article>
+    </div>
+
+    <!-- ---------- Columna derecha: resultado ---------- -->
+    <div class="col-out">
+      <article class="card hero" id="hero" aria-live="polite">
+        <div class="hero-empty" id="heroEmpty">
+          <div class="pulse-dot"></div>
+          <h2>Introduce molienda, dosis, tiempo y peso</h2>
+          <p>El análisis se actualiza en vivo mientras escribes. Guarda el shot cuando lo hayas catado.</p>
+        </div>
+        <div class="hero-full" id="heroFull" hidden>
+          <div class="hero-top">
+            <span class="badge" id="diagBadge">—</span>
+            <span class="live-tag"><i></i>en vivo</span>
+          </div>
+          <p class="hero-k">Qué cambiar</p>
+          <h2 class="hero-action" id="heroAction">—</h2>
+          <p class="hero-why" id="heroWhy"></p>
+          <div class="next" id="nextRecipe"></div>
+          <ul class="warns" id="warns"></ul>
+          <div class="hero-btns">
+            <button class="btn primary" id="saveBtn" type="button">
+              <svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-11"/></svg>Guardar shot</button>
+            <button class="btn ghost" id="applyBtn" type="button">
+              <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Usar sugerencia</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <header class="card-h"><h2>Diana</h2><span class="hint">ratio × tiempo · zona objetivo según tueste y lo que buscas</span></header>
+        <div class="chart-wrap"><svg id="target" class="chart" viewBox="0 0 640 380" role="img" aria-label="Gráfico ratio frente a tiempo"></svg></div>
+        <div class="legend">
+          <span><i class="lg zone"></i>zona objetivo</span><span><i class="lg now"></i>este shot</span>
+          <span><i class="lg next"></i>siguiente</span><span><i class="lg past"></i>shots anteriores de este café</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <header class="card-h"><h2>Distancia al objetivo</h2><span class="hint">0 = objetivo · ±1 = borde del rango</span></header>
+        <div class="meters">
+          <div class="meter" id="mRatio"></div>
+          <div class="meter" id="mTiempo"></div>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- =============================== ¿QUÉ BUSCAS? =============================== -->
+<section id="view-buscar" class="view">
+  <div class="bus-grid">
+    <article class="card bus-q">
+      <header class="card-h"><h2>¿Qué buscas?</h2></header>
+      <div class="field">
+        <span class="lbl">Quiero que sepa a</span>
+        <div class="chips" id="busObj"></div>
+      </div>
+      <div class="field">
+        <span class="lbl">Con qué café</span>
+        <div class="chips" id="busCafe"></div>
+      </div>
+      <div class="field" id="busTuesteField">
+        <span class="lbl">Tueste</span>
+        <div class="seg" id="busTueste"></div>
+      </div>
+      <p class="set-p small">Busca entre tus shots <b>sin defectos</b> en los que <b>notaste</b> lo que eliges y que te
+        gustaron. Con pocos shots, la confianza es baja: prueba y guarda.</p>
+    </article>
+    <div class="bus-res" id="busRes" aria-live="polite"></div>
+  </div>
+</section>
+
+<!-- =============================== HISTORIAL =============================== -->
+<section id="view-hist" class="view">
+  <div class="stats" id="histStats"></div>
+  <div class="filter-row"><div class="chips" id="histFilter"></div></div>
+  <article class="card" id="journeyCard">
+    <header class="card-h"><h2>Evolución</h2><span class="hint">cuánto te gustó y ratio por shot · ✓ = salió lo que buscabas</span></header>
+    <div class="chart-wrap"><svg id="journey" class="chart" viewBox="0 0 900 260" role="img" aria-label="Evolución de shots"></svg></div>
+  </article>
+  <div class="timeline" id="timeline"></div>
+</section>
+
+<!-- =============================== CALIBRACIÓN =============================== -->
+<section id="view-cal" class="view">
+  <div class="filter-row"><div class="chips" id="calFilter"></div></div>
+  <div class="cal-grid">
+    <article class="card">
+      <header class="card-h"><h2>Tu molino</h2><span class="hint">molienda × tiempo · recta ajustada con tus shots</span></header>
+      <div class="chart-wrap"><svg id="calChart" class="chart" viewBox="0 0 640 380" role="img" aria-label="Calibración del molino"></svg></div>
+    </article>
+    <div class="cal-side" id="calSide"></div>
+  </div>
+</section>
+
+<!-- =============================== AJUSTES =============================== -->
+<section id="view-ajustes" class="view">
+  <div class="set-grid">
+    <div class="set-col">
+      <article class="card" id="instCard">
+        <header class="card-h"><h2>Instalar en el móvil</h2></header>
+        <div id="instInfo"></div>
+      </article>
+      <article class="card">
+        <header class="card-h"><h2>Mis datos</h2><span class="hint" id="datosCuenta"></span></header>
+        <p class="set-p">Tus shots se guardan <b>solo en este teléfono</b>. Haz una copia de vez en cuando: el archivo
+          es el mismo <code>shots.csv</code> que usa la versión de PC.</p>
+        <div class="hero-btns" style="margin-top:0">
+          <button type="button" class="btn primary" id="expBtn"><svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Exportar copia (CSV)</button>
+          <label class="btn ghost" for="impFile"><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Importar CSV</label>
+          <input type="file" id="impFile" accept=".csv,text/csv,text/plain" hidden>
+        </div>
+        <div class="upd" id="datosBox" aria-live="polite" hidden></div>
+      </article>
+      <!-- Elementos de la versión de PC que app.js espera encontrar (no se usan en el móvil) -->
+      <div hidden>
+<article class="card">
+        <header class="card-h"><h2>Instalar actualización</h2><span class="hint" id="verInfo"></span></header>
+        <p class="set-p">Instala el paquete de actualización (<code>.zip</code>) que te pase Copilot. Antes se hace una
+          copia de seguridad y después se ejecutan las pruebas automáticas: si algo falla, vuelve sola a tu versión actual.
+          Tus shots y ajustes no se tocan.</p>
+        <label class="drop" id="drop" for="updFile">
+          <input type="file" id="updFile" accept=".zip,application/zip">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          <b>Elige o arrastra aquí el paquete</b>
+          <span>espresso_lab_update_X.Y.Z.zip</span>
+        </label>
+        <div class="upd" id="updBox" aria-live="polite" hidden></div>
+      </article>
+
+      <article class="card">
+        <header class="card-h"><h2>Versiones anteriores</h2><span class="hint">se guardan las 5 últimas</span></header>
+        <div id="backups"></div>
+      </article>
+<article class="card">
+        <header class="card-h"><h2>Descargar la app</h2></header>
+        <p class="set-p">Paquete completo con todas las actualizaciones instaladas. Sirve para pasárselo a Copilot
+          o como copia de seguridad.</p>
+        <label class="switch"><input type="checkbox" id="pkgDatos"><span class="track"></span>Incluir mis datos (shots y ajustes)</label>
+        <div class="hero-btns"><a class="btn primary" id="pkgBtn" href="#">
+          <svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Descargar paquete completo</a></div>
+      </article>
+      </div>
+
+    </div>
+
+    <div class="set-col">
+      
+
+      <article class="card">
+        <header class="card-h"><h2>Mi equipo</h2><span class="hint">se guarda aparte: las actualizaciones no lo cambian</span></header>
+        <form id="equipoForm" novalidate>
+          <div class="field">
+            <span class="lbl">Cafetera</span>
+            <div class="seg" id="eqModo">
+              <button type="button" data-v="volumetrico">Para sola (Sage)</button>
+              <button type="button" data-v="manual">Paro yo (báscula)</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="lbl">Molino: un número más alto es…</span>
+            <div class="seg" id="eqDir">
+              <button type="button" data-v="true">Más grueso</button>
+              <button type="button" data-v="false">Más fino</button>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="eqPaso">Paso del dial</label>
+              <input id="eqPaso" inputmode="decimal">
+            </div>
+            <div class="field">
+              <label for="eqMin">Dosis cesta mín. (g)</label>
+              <input id="eqMin" inputmode="decimal">
+            </div>
+            <div class="field">
+              <label for="eqMax">Dosis cesta máx. (g)</label>
+              <input id="eqMax" inputmode="decimal">
+            </div>
+          </div>
+          <p class="form-err" id="eqErr" role="alert" hidden></p>
+          <div class="hero-btns"><button class="btn primary" type="submit">
+            <svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-11"/></svg>Guardar ajustes</button></div>
+        </form>
+      </article>
+    </div>
+  </div>
+</section>
+</main>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="datos-locales.js"></script>
+<script src="app.js"></script>
+<script src="movil.js"></script>
+</body>
+</html>

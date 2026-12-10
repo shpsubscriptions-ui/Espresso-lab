@@ -1,0 +1,46 @@
+ESPRESSO LAB · VERSIÓN MÓVIL
+============================
+
+Es una "web app" (PWA): se instala en el móvil desde el navegador, con su icono,
+sin tienda de apps. Funciona sin conexión y tus shots se guardan en el teléfono.
+
+PASO 1 · Publicarla (una sola vez, desde el PC, ~5 minutos)
+-----------------------------------------------------------
+1. Entra en https://github.com y crea una cuenta gratis (si no tienes).
+2. Arriba a la derecha: "+"  ->  "New repository".
+   - Repository name: espresso-lab
+   - Marca "Public"  ->  "Create repository".
+3. En la página del repositorio, pulsa el enlace "uploading an existing file".
+4. Abre esta carpeta, selecciona TODO su contenido (los archivos y la carpeta "icons",
+   no la carpeta que los contiene) y arrástralo a la página. Pulsa "Commit changes".
+5. Ve a "Settings"  ->  "Pages" (menú de la izquierda).
+   - Source: "Deploy from a branch"
+   - Branch: "main"  y  "/ (root)"  ->  "Save".
+6. Espera 1-2 minutos y recarga la página de Settings > Pages. Aparecerá tu dirección:
+       https://TU-USUARIO.github.io/espresso-lab/
+   Ábrela en el PC para comprobar que funciona.
+
+PASO 2 · Instalarla en el móvil
+-------------------------------
+1. Envíate la dirección al móvil (correo, WhatsApp, Teams…) y ábrela.
+2. iPhone (Safari):  Compartir  ->  "Añadir a pantalla de inicio"  ->  Añadir.
+   Android (Chrome): menú ⋮  ->  "Instalar aplicación" (o "Añadir a pantalla de inicio").
+3. Abre Espresso Lab desde el nuevo icono. Las instrucciones también están dentro
+   de la app, en la pestaña Ajustes (rueda dentada).
+
+TUS DATOS
+---------
+- Se guardan solo en el teléfono. En GitHub solo está el código de la app, no tus shots.
+- Si borras la app del móvil, se borran sus datos: exporta una copia de vez en cuando
+  (Ajustes > Mis datos > Exportar copia).
+- Pasar tus shots del PC al móvil: envíate el archivo  data/shots.csv  de la carpeta de la
+  app de PC (por OneDrive o correo) y en el móvil: Ajustes > Mis datos > Importar CSV.
+- Pasar del móvil al PC: Exportar copia, cambia el nombre del archivo a  shots.csv  y
+  sustituye  data/shots.csv  en la carpeta de la app de PC (con la app de PC cerrada).
+  Ojo: así se reemplazan los shots del PC por los del móvil.
+
+ACTUALIZAR
+----------
+Cuando haya una versión nueva, sube los archivos nuevos al mismo repositorio
+(Add file > Upload files, sustituyendo los existentes). El móvil la descargará sola
+la próxima vez que abras la app con conexión.
