@@ -13,8 +13,8 @@
      1. config.py       valores por defecto y «Mi equipo»
      2. models.py       el shot, migración de datos antiguos
      3. storage.py      guardar / leer, nombres de café, CSV
-     4. rules.py        diagnóstico y recomendación
-     5. calibration.py  aprendizaje del molino
+     4. rules.py        diagnóstico y recomendación (molienda, dosis o corte a mano)
+     5. calibration.py  aprendizaje del molino, agua de la máquina
      6. recomendador.py pestaña «¿Qué buscas?»
      7. app.py          las rutas /api/...
    ========================================================================= */
@@ -34,6 +34,7 @@
     return x < 0 ? -v : v;
   };
   const g = x => String(Number(Number(x).toPrecision(6)));               // f"{x:g}"
+  const f0 = x => round(x).toFixed(0);                                   // f"{x:.0f}"
   const plus = x => (x >= 0 ? "+" : "") + (Number.isInteger(x) ? x.toFixed(1) : String(x)); // f"{x:+}"
   const media = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
   const pyStr = v => typeof v === "boolean" ? (v ? "True" : "False")
@@ -43,7 +44,7 @@
   /* =========================== 1. config =========================== */
   const config = {
     APP_NAME: "Espresso Lab",
-    VERSION: "1.5.1-movil",
+    VERSION: "1.6.0-movil",
     NUMERO_ALTO_ES_GRUESO: true,
     PASO_MOLIENDA: 1,
     MAX_PASOS_POR_CAMBIO: 4,
@@ -52,6 +53,10 @@
     PASO_DOSIS: 0.5,
     MAX_CAMBIO_DOSIS_G: 1.0,
     SEGUNDOS_POR_GRAMO_DOSIS: 2,
+    PUEDO_CORTAR: true,          // volumétrico: puedes parar el shot a mano antes de que pare la máquina
+    T_PRIMERAS_GOTAS: 6,         // s hasta que empieza a caer café (para estimar cuándo cortar)
+    RATIO_MIN_CORTE: 1.3,        // nunca recomendar cortar por debajo de este ratio
+    MIN_CORTE_G: 2,              // un corte debe quitar al menos estos gramos
     DOSIS_CESTA: [16, 22],
     CAFE_FRESCO_DIAS: 4,
     CAFE_PASADO_DIAS: 35,
@@ -73,31 +78,33 @@
 
   const ajustesActuales = () => ({
     modo_maquina: config.MODO_MAQUINA, numero_alto_es_grueso: config.NUMERO_ALTO_ES_GRUESO,
-    paso_molienda: config.PASO_MOLIENDA, dosis_cesta: [...config.DOSIS_CESTA],
+    paso_molienda: config.PASO_MOLIENDA, dosis_cesta: [...config.DOSIS_CESTA], puedo_cortar: config.PUEDO_CORTAR,
   });
   function validarAjustes(datos) {
     const base = { ...ajustesActuales() };
     for (const k of Object.keys(base)) if (datos && k in datos) base[k] = datos[k];
     if (!["volumetrico", "manual"].includes(base.modo_maquina)) throw new Error("Modo de máquina no válido.");
     if (typeof base.numero_alto_es_grueso !== "boolean") throw new Error("Dirección del molino no válida.");
+    if (typeof base.puedo_cortar !== "boolean") throw new Error("Opción de cortar el shot no válida.");
     const paso = Number(base.paso_molienda), dMin = Number(base.dosis_cesta?.[0]), dMax = Number(base.dosis_cesta?.[1]);
     if (![paso, dMin, dMax].every(Number.isFinite)) throw new Error("Paso de molienda y dosis de la cesta deben ser números.");
     if (paso < 0.1 || paso > 5) throw new Error("El paso de molienda debe estar entre 0,1 y 5.");
     const [lo, hi] = config.LIMITES.dosis;
     if (!(lo <= dMin && dMin < dMax && dMax <= hi)) throw new Error(`La dosis de la cesta debe cumplir ${lo} ≤ mínimo < máximo ≤ ${hi} g.`);
-    return { modo_maquina: base.modo_maquina, numero_alto_es_grueso: base.numero_alto_es_grueso, paso_molienda: paso, dosis_cesta: [dMin, dMax] };
+    return { modo_maquina: base.modo_maquina, numero_alto_es_grueso: base.numero_alto_es_grueso, paso_molienda: paso,
+      dosis_cesta: [dMin, dMax], puedo_cortar: base.puedo_cortar };
   }
   function aplicarAjustes(v) {
     config.MODO_MAQUINA = v.modo_maquina; config.NUMERO_ALTO_ES_GRUESO = v.numero_alto_es_grueso;
-    config.PASO_MOLIENDA = v.paso_molienda; config.DOSIS_CESTA = [...v.dosis_cesta];
+    config.PASO_MOLIENDA = v.paso_molienda; config.DOSIS_CESTA = [...v.dosis_cesta]; config.PUEDO_CORTAR = v.puedo_cortar;
   }
   try { const a = JSON.parse(localStorage.getItem(CLAVE_AJUSTES) || "null"); if (a) aplicarAjustes(validarAjustes(a)); } catch { /* por defecto */ }
 
   /* =========================== 2. models =========================== */
   const CAMPOS = ["cafe", "origen", "tueste", "perfil", "molienda", "dosis", "tiempo", "peso", "defecto", "intensidad",
-    "cuerpo", "gusto", "notas_cata", "plano", "canalizacion", "notas_esperadas", "notas", "fecha", "fecha_tueste"];
+    "cuerpo", "gusto", "notas_cata", "plano", "canalizacion", "notas_esperadas", "notas", "fecha", "fecha_tueste", "corte_manual"];
   const FLOATS = ["molienda", "dosis", "tiempo", "peso"], INTS = { intensidad: 1, cuerpo: 0, gusto: 3 };
-  const BOOLS = ["plano", "canalizacion"];
+  const BOOLS = ["plano", "canalizacion", "corte_manual"];
   const SEP_NOTAS = " | ";
 
   function nuevoShot(d) {
@@ -107,6 +114,7 @@
       defecto: d.defecto ?? "Ninguno", intensidad: d.intensidad ?? 1, cuerpo: d.cuerpo ?? 0, gusto: d.gusto ?? 3,
       notas_cata: d.notas_cata ?? "", plano: !!d.plano, canalizacion: !!d.canalizacion,
       notas_esperadas: d.notas_esperadas ?? "", notas: d.notas ?? "", fecha: d.fecha ?? "", fecha_tueste: d.fecha_tueste ?? "",
+      corte_manual: !!d.corte_manual,
     };
   }
   const ratio = s => s.dosis ? s.peso / s.dosis : 0;
@@ -235,11 +243,25 @@
     return config.NUMERO_ALTO_ES_GRUESO ? delta : -delta;
   }
   const pasoRatio = (act, obj) => act + Math.max(-config.MAX_SALTO_RATIO, Math.min(config.MAX_SALTO_RATIO, obj - act));
+  /* Segundos aproximados para llegar a cierto peso, con el caudal medio desde las primeras gotas */
+  function tiempoHasta(pesoObj, peso, tiempo) {
+    const t0 = config.T_PRIMERAS_GOTAS;
+    if (peso <= 0) return tiempo;
+    if (tiempo > t0 + 1) return t0 + (tiempo - t0) * pesoObj / peso;
+    return tiempo * pesoObj / peso;
+  }
 
-  function diagnosticar(shot, sPorPaso = null, retencion = null, sPorGramo = null) {
+  function diagnosticar(shot, sPorPaso = null, retencion = null, sPorGramo = null, aguaMaquina = null) {
     const obj = objetivos(shot.tueste, shot.perfil), dist = distancias(shot, obj);
     const eR = dist.ratio, eT = dist.tiempo;
     const mol = shot.molienda, dosis = shot.dosis, peso = shot.peso, tiempo = shot.tiempo, r = ratio(shot);
+    const vol = config.MODO_MAQUINA === "volumetrico";
+    const puedeCortar = vol && config.PUEDO_CORTAR;
+    const cortado = vol && shot.corte_manual;
+    const k = retencion ? retencion : config.RETENCION_G_POR_G;
+    const segG = sPorGramo && sPorGramo > 0 ? sPorGramo : config.SEGUNDOS_POR_GRAMO_DOSIS;
+    const agua = vol ? (cortado ? aguaMaquina : peso + k * dosis) : null;
+
     const avisos = [];
     const [dMin, dMax] = config.DOSIS_CESTA;
     if (!(dMin <= dosis && dosis <= dMax))
@@ -250,15 +272,32 @@
       else if (dias > config.CAFE_PASADO_DIAS) avisos.push(`Café de hace ${dias} días: con las semanas pierde aroma y suele extraerse más rápido. Es normal que cada día salga un poco antes.`);
     }
     if (sPorPaso === null) avisos.push("Molino sin calibrar: los cambios de molienda son de 1 paso.");
-    const vol = config.MODO_MAQUINA === "volumetrico";
-    const k = retencion ? retencion : config.RETENCION_G_POR_G;
-    const segG = sPorGramo && sPorGramo > 0 ? sPorGramo : config.SEGUNDOS_POR_GRAMO_DOSIS;
-    const agua = peso + k * dosis;
-    const pesoPrevisto = d => vol ? agua - k * d : d * r;
+    if (cortado) avisos.push("Shot cortado a mano: no se usa para calibrar el molino.");
+
+    const natural = d => agua !== null && agua !== undefined ? agua - k * d : null;
+    const pesoPrevisto = d => {
+      if (!vol) return d * r;
+      if (cortado) { const nat = natural(d); return nat !== null ? Math.min(peso, nat) : peso; }
+      return agua - k * d;
+    };
     const redDosis = x => round(x / config.PASO_DOSIS) * config.PASO_DOSIS;
-    const receta = (m = mol, d = dosis, p = peso, t = tiempo) => ({ molienda: round(m, 2), dosis: round(d, 1), peso: round(p, 1), tiempo_objetivo: round(t) });
+    const receta = (m = mol, d = dosis, p = peso, t = tiempo, corte = cortado) =>
+      ({ molienda: round(m, 2), dosis: round(d, 1), peso: round(p, 1), tiempo_objetivo: round(t), corte: !!corte });
     const rec = (diagnostico, accion, motivo, siguiente) => ({ diagnostico, accion, motivo, siguiente, distancias: dist, avisos });
 
+    /* --- Palancas --- */
+    const acortarAlargar = (nuevoRatio, diag, motivo) => {
+      const nuevo = round(dosis * nuevoRatio, 1);
+      const verbo = nuevo > peso ? "Alarga" : "Acorta";
+      return rec(diag, `${verbo} el shot: ${g(peso)} g → ${g(nuevo)} g (misma molienda y dosis).`, motivo, receta(mol, dosis, nuevo, tiempo * nuevo / peso));
+    };
+    const subirDosis = (diag, motivo, cantidad = null) => {
+      const nueva = dosis + (cantidad || config.AJUSTE_DOSIS_G);
+      const extra = vol ? "" : " manteniendo el ratio";
+      if (vol && !cortado) motivo += ` Tu máquina para sola: con más café sale algo menos de líquido (≈ ${f0(pesoPrevisto(nueva))} g).`;
+      return rec(diag, `Sube la dosis: ${g(dosis)} g → ${g(nueva)} g${extra}.`, motivo,
+        receta(mol, nueva, pesoPrevisto(nueva), tiempo + segG * (nueva - dosis)));
+    };
     const cambiarDosisParaRatio = (nuevoRatio, diag, motivo) => {
       const ideal = agua / (nuevoRatio + k);
       const cambio = Math.max(-config.MAX_CAMBIO_DOSIS_G, Math.min(config.MAX_CAMBIO_DOSIS_G, ideal - dosis));
@@ -266,6 +305,7 @@
       if (nueva === dosis) nueva = dosis + (ideal > dosis ? config.PASO_DOSIS : -config.PASO_DOSIS);
       if (dMin <= dosis && dosis <= dMax) nueva = Math.min(Math.max(nueva, dMin), dMax);
       if (nueva === dosis) {
+        if (puedeCortar && nuevoRatio < r) return cortar(nuevoRatio, diag, motivo + " La dosis ya está en el límite de la cesta.");
         const sentido = nuevoRatio > r ? "más" : "menos";
         return rec(diag + " (dosis en el límite)",
           `La dosis ya está en el límite de la cesta. Para sacar ${sentido} líquido, reprograma el volumen del botón de doble en tu Sage.`,
@@ -275,75 +315,128 @@
       const verbo = nueva < dosis ? "Baja" : "Sube";
       const efecto = nueva < dosis ? "menos café → sale algo más de líquido y el ratio sube" : "más café → sale algo menos de líquido y el ratio baja";
       return rec(diag, `${verbo} la dosis: ${g(dosis)} g → ${g(nueva)} g (misma molienda).`,
-        `${motivo} Tu máquina para sola: ${efecto} (≈ ${round(pN).toFixed(0)} g).`, receta(mol, nueva, pN, tN));
+        `${motivo} Tu máquina para sola: ${efecto} (≈ ${f0(pN)} g).`, receta(mol, nueva, pN, tN));
     };
-    const cambiarPeso = (nuevoRatio, diag, motivo) => {
-      if (vol) return cambiarDosisParaRatio(nuevoRatio, diag, motivo);
-      const nuevo = round(dosis * nuevoRatio, 1);
-      const verbo = nuevo > peso ? "Alarga" : "Acorta";
-      return rec(diag, `${verbo} el shot: ${g(peso)} g → ${g(nuevo)} g (misma molienda y dosis).`, motivo, receta(mol, dosis, nuevo, tiempo * nuevo / peso));
+    function cortar(nuevoRatio, diag, motivo) {
+      let objetivo = round(dosis * nuevoRatio);
+      objetivo = Math.min(objetivo, round(peso - config.MIN_CORTE_G));
+      objetivo = Math.max(objetivo, Math.ceil(dosis * config.RATIO_MIN_CORTE));
+      if (objetivo > peso - config.MIN_CORTE_G) return subirDosis(diag, motivo + " El shot ya es muy corto para cortarlo más.");
+      const t = tiempoHasta(objetivo, peso, tiempo);
+      const accion = cortado
+        ? `Córtalo antes: ${g(peso)} g → ${g(objetivo)} g (~${f0(t)} s). Misma molienda y dosis.`
+        : `Córtalo tú a ≈ ${g(objetivo)} g (~${f0(t)} s), sin esperar a que pare la máquina. Misma molienda y dosis.`;
+      if (!motivo.includes("final del shot")) motivo += " Cortar antes deja fuera el final del shot: sale menos líquido y más concentrado.";
+      return rec(diag, accion, motivo, receta(mol, dosis, objetivo, t, true));
+    }
+    const alargarCorte = (nuevoRatio, diag, motivo) => {
+      const objetivo = Math.max(round(dosis * nuevoRatio), round(peso + config.MIN_CORTE_G));
+      const nat = natural(dosis);
+      if (nat !== null && objetivo >= nat - 1) {
+        const t = tiempoHasta(nat, peso, tiempo);
+        return rec(diag, `No lo cortes: deja que la máquina pare sola (≈ ${f0(nat)} g, ~${f0(t)} s).`,
+          motivo + " Cortando a mano te quedabas corto de líquido.", receta(mol, dosis, nat, t, false));
+      }
+      const t = tiempoHasta(objetivo, peso, tiempo);
+      const extra = nat !== null ? "" : " Si la máquina para sola antes, perfecto.";
+      return rec(diag, `Córtalo más tarde: ${g(peso)} g → ${g(objetivo)} g (~${f0(t)} s).${extra}`,
+        motivo + " Más líquido con la misma molienda y dosis.", receta(mol, dosis, objetivo, t, true));
     };
+    const bajarRatio = (nuevoRatio, diag, motivo, preferir = "dosis") => {
+      if (!vol) return acortarAlargar(nuevoRatio, diag, motivo);
+      if (cortado || (puedeCortar && preferir === "corte")) return cortar(nuevoRatio, diag, motivo);
+      return cambiarDosisParaRatio(nuevoRatio, diag, motivo);
+    };
+    const subirRatio = (nuevoRatio, diag, motivo) => {
+      if (!vol) return acortarAlargar(nuevoRatio, diag, motivo);
+      if (cortado) return alargarCorte(nuevoRatio, diag, motivo);
+      return cambiarDosisParaRatio(nuevoRatio, diag, motivo);
+    };
+    const moverRatio = (nuevoRatio, diag, motivo, preferir = "dosis") =>
+      nuevoRatio < r ? bajarRatio(nuevoRatio, diag, motivo, preferir) : subirRatio(nuevoRatio, diag, motivo);
     const cambiarMolienda = (dir, diag, motivo) => {
       const seg = config.SEGUNDOS_POR_INTENSIDAD[shot.intensidad] ?? 3;
       const delta = cambioMolienda(dir, seg, sPorPaso);
       const tN = dir === "fino" ? tiempo + seg : tiempo - seg;
-      return rec(diag, `Molienda ${dir === "fino" ? "más fina" : "más gruesa"}: ${g(mol)} → ${g(mol + delta)}.`, motivo, receta(mol + delta, dosis, peso, tN));
+      const extra = cortado ? ` Sigue cortando a ≈ ${g(peso)} g.` : "";
+      return rec(diag, `Molienda ${dir === "fino" ? "más fina" : "más gruesa"}: ${g(mol)} → ${g(mol + delta)}.${extra}`, motivo, receta(mol + delta, dosis, peso, tN));
     };
+    const avisoRapido = "Salió rápido y con aspereza: si el chorro fue irregular o salpicó, revisa la distribución y el tamper (puede haber canalización).";
 
+    // 1. Canalización
     if (shot.canalizacion)
       return rec("Extracción desigual (canalización)", "Mantén la receta y mejora la preparación: distribución (WDT), tamper nivelado, cesta limpia y seca.",
         "Agrio y áspero a la vez: el agua pasa por caminos preferentes.", receta());
+    // 2. Áspero y aguado: sobra el final del shot
+    if (shot.defecto === "Áspero / astringente" && shot.cuerpo <= -1) {
+      if (eT <= -config.CERCA) avisos.push(avisoRapido);
+      const bajada = shot.cuerpo === -1 ? config.AJUSTE_RATIO : config.MAX_SALTO_RATIO;
+      const suelo = Math.max(obj.ratio_min - config.MAX_SALTO_RATIO, config.RATIO_MIN_CORTE);
+      const nuevo = Math.max(r - bajada, suelo);
+      const diag = "Aguado y áspero: sobra el final del shot";
+      const motivo = "Lo aguado y lo áspero suelen venir del final del shot. Con menos líquido sale más concentrado y menos seco; moler más grueso lo haría aún más aguado.";
+      if (nuevo >= r - 0.05) return subirDosis("Aguado y áspero con un shot ya corto", "El ratio ya es corto: más café da más cuerpo sin moler más grueso.");
+      return bajarRatio(nuevo, diag, motivo, "corte");
+    }
+    // 3. Agrio
     if (shot.defecto === "Agrio") {
+      if (cortado && r < obj.ratio_obj)
+        return alargarCorte(pasoRatio(r, obj.ratio_obj), "Agrio en un shot cortado a mano", "Al cortar pronto la extracción se queda corta.");
       if (eR < -config.CERCA && Math.abs(eR) >= Math.abs(eT))
-        return cambiarPeso(pasoRatio(r, obj.ratio_obj), "Subextraído: el ratio es lo que más se aleja", `Ratio ${dist.estado_ratio} (${plus(eR)}): hay que subirlo.`);
+        return subirRatio(pasoRatio(r, obj.ratio_obj), "Subextraído: el ratio es lo que más se aleja", `Ratio ${dist.estado_ratio} (${plus(eR)}): hay que subirlo.`);
       if (eT >= config.CERCA)
-        return cambiarPeso(r + config.AJUSTE_RATIO, "Subextraído con tiempo ya largo", "Moler más fino alargaría aún más el tiempo; mejor subir el ratio.");
+        return subirRatio(r + config.AJUSTE_RATIO, "Subextraído con tiempo ya largo", "Moler más fino alargaría aún más el tiempo; mejor subir el ratio.");
       return cambiarMolienda("fino", "Subextraído (agrio)", "Más fino = más contacto con el agua = más extracción.");
     }
+    // 4. Áspero con cuerpo bien
     if (shot.defecto === "Áspero / astringente") {
       if (eR > config.CERCA && Math.abs(eR) >= Math.abs(eT))
-        return cambiarPeso(pasoRatio(r, obj.ratio_obj), "Sobreextraído: el ratio es lo que más se aleja", `Ratio ${dist.estado_ratio} (${plus(eR)}): hay que bajarlo.`);
-      if (eT <= -config.CERCA)
-        return cambiarPeso(r - config.AJUSTE_RATIO, "Sobreextraído con tiempo ya corto", "Moler más grueso acortaría aún más; mejor bajar el ratio.");
+        return bajarRatio(pasoRatio(r, obj.ratio_obj), "Sobreextraído: el ratio es lo que más se aleja", `Ratio ${dist.estado_ratio} (${plus(eR)}): hay que bajarlo.`, "corte");
+      if (eT <= -config.CERCA) {
+        avisos.push(avisoRapido);
+        return bajarRatio(r - config.AJUSTE_RATIO, "Sobreextraído con tiempo ya corto", "Moler más grueso acortaría aún más; mejor bajar el ratio.", "corte");
+      }
       return cambiarMolienda("grueso", "Sobreextraído (áspero)", "Más grueso = el agua pasa más rápido = menos aspereza.");
     }
     const ok = logrado(shot), buscado = shot.perfil.toLowerCase();
     const otras = notasLista(shot).filter(n => n !== shot.perfil).map(n => n.toLowerCase());
+    // 5. Conseguido
     if (shot.gusto >= 4 && ok && shot.cuerpo >= 0 && !shot.plano) {
       const fuera = ["ratio", "tiempo"].filter(x => dist["estado_" + x] !== "en rango");
       const extra = fuera.length ? ` Está fuera del rango típico (${fuera.join(", ")}), pero el sabor manda.` : "";
       const seNota = shot.perfil !== "Equilibrado" ? ` y se nota ${buscado}` : "";
-      return rec("Shot conseguido", "Mantén esta receta.", `Sin defectos, te ha gustado${seNota}.` + extra, receta());
+      const accion = cortado ? `Mantén esta receta: vuelve a cortarlo a ≈ ${g(peso)} g (~${f0(tiempo)} s).` : "Mantén esta receta.";
+      return rec("Shot conseguido", accion, `Sin defectos, te ha gustado${seNota}.` + extra, receta());
     }
+    // 6. Poco cuerpo
     if (shot.cuerpo <= -1) {
-      if (eR > 0) return cambiarPeso(pasoRatio(r, obj.ratio_min), "Poco cuerpo (ratio alto)", "Menos agua por gramo de café = bebida más concentrada.");
-      const nueva = dosis + config.AJUSTE_DOSIS_G;
-      return rec("Poco cuerpo", `Sube la dosis: ${g(dosis)} g → ${g(nueva)} g${vol ? "" : " manteniendo el ratio"}.`,
-        "Más café = más sólidos disueltos y más textura.", receta(mol, nueva, pesoPrevisto(nueva), tiempo + segG * config.AJUSTE_DOSIS_G));
+      if (eR > 0) return bajarRatio(pasoRatio(r, obj.ratio_min), "Poco cuerpo (ratio alto)", "Menos agua por gramo de café = bebida más concentrada.", "corte");
+      return subirDosis("Poco cuerpo", "Más café = más sólidos disueltos y más textura.");
     }
+    // 7. Plano
     if (shot.plano) {
       if (shot.cuerpo >= 1 || eR < -config.CERCA)
-        return cambiarPeso(r + config.AJUSTE_RATIO, "Denso pero apagado", "Un ratio muy corto concentra pero tapa las notas aromáticas.");
+        return subirRatio(r + config.AJUSTE_RATIO, "Denso pero apagado", "Un ratio muy corto concentra pero tapa las notas aromáticas.");
       const accion = dias !== null && dias > config.CAFE_PASADO_DIAS
         ? `El café tiene ${dias} días: probablemente sea eso. Si quieres probar algo, molienda un paso más gruesa.`
         : dias !== null ? `El café es reciente (${dias} días): prueba molienda un paso más gruesa.`
           : "Revisa la fecha de tueste; si es fresco, prueba molienda un paso más gruesa.";
       return rec("Plano (sin defectos)", accion, "Café con más de 4-5 semanas o extracción alta apagan los matices.", receta(mol + cambioMolienda("grueso", 3, sPorPaso)));
     }
+    // 8. Nota concreta
     const sesgo = config.PERFILES[shot.perfil] ?? 0;
     if (sesgo !== 0) {
       let diag, base;
       if (!ok && otras.length) { diag = `Sale ${otras.join(", ")}, no ${buscado}`; base = `Notaste ${otras.join(", ")} y buscabas ${buscado}. Es una nota del café, no un defecto.`; }
       else if (!ok) { diag = `No se nota ${buscado}`; base = `No notaste ${buscado}.`; }
       else { diag = `Se nota ${buscado}, pero puede ir a más`; base = `Se nota ${buscado}, pero no te ha convencido del todo.`; }
-      if (sesgo > 0) return cambiarPeso(r + config.AJUSTE_RATIO, diag, base + " Un ratio más largo abre acidez y fruta.");
-      return cambiarPeso(r - config.AJUSTE_RATIO, diag, base + " Un ratio más corto concentra dulzor y notas de cacao.");
+      if (sesgo > 0) return subirRatio(r + config.AJUSTE_RATIO, diag, base + " Un ratio más largo abre acidez y fruta.");
+      return bajarRatio(r - config.AJUSTE_RATIO, diag, base + " Un ratio más corto concentra dulzor y notas de cacao.");
     }
+    // 9. Equilibrio
     if (Math.abs(eR) > config.CERCA)
-      return cambiarPeso(pasoRatio(r, obj.ratio_obj), "Sin defectos, ratio alejado", "Acercar el ratio al objetivo suele dar más equilibrio.");
-    const nueva = dosis + config.AJUSTE_DOSIS_G;
-    return rec("Sin defectos, poco expresivo", `Sube la dosis: ${g(dosis)} g → ${g(nueva)} g.`, "Más dosis suele dar más intensidad.",
-      receta(mol, nueva, pesoPrevisto(nueva), tiempo + segG * config.AJUSTE_DOSIS_G));
+      return moverRatio(pasoRatio(r, obj.ratio_obj), "Sin defectos, ratio alejado", "Acercar el ratio al objetivo suele dar más equilibrio.");
+    return subirDosis("Sin defectos, poco expresivo", "Más dosis suele dar más intensidad.");
   }
 
   /* =========================== 5. calibration =========================== */
@@ -363,7 +456,7 @@
     return [a, b, c, ssTot ? 1 - ssRes / ssTot : 0];
   }
   function calibrar(shots) {
-    shots = shots.filter(s => !s.canalizacion);
+    shots = shots.filter(s => !s.canalizacion && !s.corte_manual);
     if (shots.length < config.MIN_SHOTS_CALIBRACION) return null;
     const gs = shots.map(s => s.molienda), ds = shots.map(s => s.dosis);
     if (new Set(gs).size < 2) return null;
@@ -375,6 +468,13 @@
       if (-cp >= 0.3 && -cp <= 4 && r2p >= 0.3) retencion = round(-cp, 2);
     }
     return { n: shots.length, s_por_paso: sPorPaso > 0 ? round(sPorPaso, 2) : null, s_por_gramo: round(c, 2), r2: round(r2, 2), retencion, a, b, c, dosis_media: media(ds) };
+  }
+  /* Agua que suelta la máquina en un shot entero: mediana de los últimos shots que pararon solos */
+  function estimarAgua(shots, k, ultimos = 10) {
+    const validos = shots.filter(s => !s.corte_manual && !s.canalizacion && s.peso > 0).slice(-ultimos);
+    if (!validos.length) return null;
+    const v = validos.map(s => s.peso + k * s.dosis).sort((x, y) => x - y), n = v.length;
+    return n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
   }
   function mejorReceta(shots) {
     const buenos = shots.filter(s => s.defecto === "Ninguno" && !s.canalizacion);
@@ -401,7 +501,7 @@
     const grupos = new Map();
     limpios.forEach((s, i) => {
       if (logra(s) && s.gusto >= config.GUSTO_MINIMO_RECETA) {
-        const k = JSON.stringify([s.cafe, s.molienda, s.dosis]);
+        const k = JSON.stringify([s.cafe, s.molienda, s.dosis, s.corte_manual]);
         if (!grupos.has(k)) grupos.set(k, []);
         grupos.get(k).push([i, s]);
       }
@@ -409,7 +509,7 @@
     const recetas = [...grupos.values()].map(lista => {
       const ss = lista.map(x => x[1]), gustos = ss.map(s => s.gusto), n = ss.length;
       return {
-        cafe: ss[0].cafe, molienda: ss[0].molienda, dosis: ss[0].dosis, n,
+        cafe: ss[0].cafe, molienda: ss[0].molienda, dosis: ss[0].dosis, corte: ss[0].corte_manual, n,
         gusto_medio: round(media(gustos), 1), puntuacion: round((gustos.reduce((a, b) => a + b, 0) + 3) / (n + 1), 2),
         tiempo_medio: round(media(ss.map(s => s.tiempo))), peso_medio: round(media(ss.map(s => s.peso)), 1),
         ratio_medio: round(media(ss.map(ratio)), 2), ultima_fecha: ss[n - 1].fecha,
@@ -433,19 +533,22 @@
     };
   }
   function estimar(base, obj, objetivo, cafe) {
-    const est = { cafe, molienda: null, dosis: null, peso_esperado: null, ratio_obj: obj.ratio_obj, t_obj: obj.t_obj, explicacion: "" };
+    const est = { cafe, molienda: null, dosis: null, peso_esperado: null, corte: false, ratio_obj: obj.ratio_obj, t_obj: obj.t_obj, explicacion: "" };
     if (!base.length) {
       est.explicacion = `Para ${objetivo.toLowerCase()}, apunta a un ratio de 1:${obj.ratio_obj} en unos ${obj.t_obj} s. Elige un café con shots guardados para tener molienda y dosis concretas.`;
       return est;
     }
-    const u = base[base.length - 1], cal = calibrar(base);
+    const enteros = base.filter(s => !s.corte_manual);
+    const u = enteros.length ? enteros[enteros.length - 1] : base[base.length - 1];
+    const cal = calibrar(base);
     const k = cal && cal.retencion ? cal.retencion : config.RETENCION_G_POR_G;
     const [dMin, dMax] = config.DOSIS_CESTA;
-    let d, peso;
+    let d, peso, corte = false;
     if (config.MODO_MAQUINA === "volumetrico") {
-      const agua = u.peso + k * u.dosis;
+      const agua = enteros.length ? u.peso + k * u.dosis : (estimarAgua(base, k) || u.peso + k * u.dosis);
       d = round(agua / (obj.ratio_obj + k) / config.PASO_DOSIS) * config.PASO_DOSIS;
       d = Math.min(Math.max(d, dMin), dMax); peso = agua - k * d;
+      if (config.PUEDO_CORTAR && peso / d > obj.ratio_obj + 0.1) { peso = round(d * obj.ratio_obj); corte = true; }
     } else { d = u.dosis; peso = d * obj.ratio_obj; }
     let mol = u.molienda;
     const calOk = cal && Math.abs(cal.b) > 1e-6;
@@ -454,9 +557,10 @@
       const lim = 3 * config.PASO_MOLIENDA;
       mol = Math.min(Math.max(gg, u.molienda - lim), u.molienda + lim);
     }
-    Object.assign(est, { molienda: round(mol, 2), dosis: round(d, 1), peso_esperado: round(peso, 1) });
+    Object.assign(est, { molienda: round(mol, 2), dosis: round(d, 1), peso_esperado: round(peso, 1), corte });
     const fuente = calOk ? "la calibración de tu molino" : "tu último shot (molino aún sin calibrar)";
-    est.explicacion = `Estimación a partir de ${fuente} y del objetivo para ${objetivo.toLowerCase()}: ratio 1:${obj.ratio_obj} en unos ${obj.t_obj} s.`;
+    const extra = corte ? " Con la dosis máxima aún saldría demasiado líquido: córtalo a mano." : "";
+    est.explicacion = `Estimación a partir de ${fuente} y del objetivo para ${objetivo.toLowerCase()}: ratio 1:${obj.ratio_obj} en unos ${obj.t_obj} s.${extra}`;
     return est;
   }
 
@@ -475,6 +579,7 @@
       intensidad: body.intensidad ?? 1, cuerpo: body.cuerpo ?? 0, gusto: body.gusto ?? 3, notas_cata: vistas.join(SEP_NOTAS),
       plano: !!body.plano, canalizacion: !!body.canalizacion, notas_esperadas: body.notas_esperadas ?? "", notas: body.notas ?? "",
       fecha: ahora(), fecha_tueste: String(body.fecha_tueste ?? "").trim(),
+      corte_manual: config.MODO_MAQUINA === "volumetrico" && !!body.corte_manual,
     });
     s.cafe = nombreCanonico(s.cafe) || "Sin nombre";
     const e = validar(s);
@@ -489,7 +594,9 @@
   }
   function analisis(s) {
     const cal = calibrar(deCafe(s.cafe));
-    const rec = diagnosticar(s, cal ? cal.s_por_paso : null, cal ? cal.retencion : null, cal ? cal.s_por_gramo : null);
+    const k = cal && cal.retencion ? cal.retencion : config.RETENCION_G_POR_G;
+    const agua = s.corte_manual ? estimarAgua(cargar(), k) : null;
+    const rec = diagnosticar(s, cal ? cal.s_por_paso : null, cal ? cal.retencion : null, cal ? cal.s_por_gramo : null, agua);
     return { shot: shotDict(s), objetivos: objetivos(s.tueste, s.perfil), recomendacion: rec, calibrado: !!(cal && cal.s_por_paso) };
   }
 
@@ -498,7 +605,7 @@
       app: config.APP_NAME, version: config.VERSION, tuestes: Object.keys(config.TUESTES), perfiles: config.PERFILES,
       notas: config.NOTAS, defectos: config.DEFECTOS, dosis_cesta: [...config.DOSIS_CESTA],
       numero_alto_es_grueso: config.NUMERO_ALTO_ES_GRUESO, paso_molienda: config.PASO_MOLIENDA, modo_maquina: config.MODO_MAQUINA,
-      cafe_fresco_dias: config.CAFE_FRESCO_DIAS, cafe_pasado_dias: config.CAFE_PASADO_DIAS,
+      puedo_cortar: config.PUEDO_CORTAR, cafe_fresco_dias: config.CAFE_FRESCO_DIAS, cafe_pasado_dias: config.CAFE_PASADO_DIAS,
     };
     if (metodo === "GET" && ruta === "/api/objetivos") {
       const t = q.get("tueste") || "Medio", p = q.get("perfil") || "Equilibrado";
@@ -531,7 +638,7 @@
     if (metodo === "GET" && ruta === "/api/calibracion") {
       const cafe = nombreCanonico(q.get("cafe") || ""), ss = deCafe(cafe), m = mejorReceta(ss);
       return { cafe, n: ss.length, minimo: config.MIN_SHOTS_CALIBRACION, calibracion: calibrar(ss), mejor: m ? shotDict(m) : null,
-        puntos: ss.map(s => ({ molienda: s.molienda, tiempo: s.tiempo, dosis: s.dosis, canalizacion: s.canalizacion })) };
+        puntos: ss.map(s => ({ molienda: s.molienda, tiempo: s.tiempo, dosis: s.dosis, canalizacion: s.canalizacion, corte_manual: s.corte_manual })) };
     }
     if (metodo === "GET" && ruta === "/api/buscar") {
       let cafe = q.get("cafe") || null;
@@ -585,5 +692,5 @@
     },
   };
   /* Para las pruebas automáticas (node) */
-  window.EspressoLabCore = { diagnosticar, calibrar, buscar, objetivos, desdeFila, nuevoShot, aCSV, leerCSV, config };
+  window.EspressoLabCore = { diagnosticar, calibrar, estimarAgua, buscar, objetivos, desdeFila, nuevoShot, aCSV, leerCSV, config };
 })();

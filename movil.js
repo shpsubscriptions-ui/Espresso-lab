@@ -53,12 +53,11 @@
     let texto;
     try { texto = await file.text(); } catch { caja("<h3>No se ha podido leer el archivo</h3>", "err"); return; }
     const hay = D.contar();
-    let modo = "combinar";
     if (hay && !confirm(`Ya tienes ${hay} shots en el teléfono.\n\nAceptar = AÑADIR los del archivo (los repetidos se ignoran).\nCancelar = no importar nada.`)) {
       $("#impFile").value = ""; return;
     }
     try {
-      const r = D.importarCSV(texto, modo);
+      const r = D.importarCSV(texto, "combinar");
       caja(`<h3>✓ Importado</h3><p>${r.anadidos} shots añadidos${r.repetidos ? `, ${r.repetidos} ya estaban` : ""}. Ahora tienes ${r.total}.</p><p>Recargando…</p>`, "ok");
       setTimeout(() => location.reload(), 1200);
     } catch (e) {

@@ -119,6 +119,13 @@
             <span class="inst-u">g líquido</span>
           </div>
         </div>
+        <div class="field corte-field" id="corteField" hidden>
+          <span class="lbl">Final del shot <i class="tip" title="Si lo paras tú antes de que pare la máquina, el peso y el tiempo son los del corte. La app lo tiene en cuenta y no usa ese shot para calibrar el molino.">?</i></span>
+          <div class="seg" id="corte">
+            <button type="button" data-v="false">Paró sola</button>
+            <button type="button" data-v="true">✂ Lo corté yo</button>
+          </div>
+        </div>
         <div class="live">
           <svg class="cup" viewBox="0 0 120 100" aria-hidden="true">
             <defs>
@@ -296,41 +303,9 @@
         </div>
         <div class="upd" id="datosBox" aria-live="polite" hidden></div>
       </article>
-      <!-- Elementos de la versión de PC que app.js espera encontrar (no se usan en el móvil) -->
-      <div hidden>
-<article class="card">
-        <header class="card-h"><h2>Instalar actualización</h2><span class="hint" id="verInfo"></span></header>
-        <p class="set-p">Instala el paquete de actualización (<code>.zip</code>) que te pase Copilot. Antes se hace una
-          copia de seguridad y después se ejecutan las pruebas automáticas: si algo falla, vuelve sola a tu versión actual.
-          Tus shots y ajustes no se tocan.</p>
-        <label class="drop" id="drop" for="updFile">
-          <input type="file" id="updFile" accept=".zip,application/zip">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-          <b>Elige o arrastra aquí el paquete</b>
-          <span>espresso_lab_update_X.Y.Z.zip</span>
-        </label>
-        <div class="upd" id="updBox" aria-live="polite" hidden></div>
-      </article>
-
-      <article class="card">
-        <header class="card-h"><h2>Versiones anteriores</h2><span class="hint">se guardan las 5 últimas</span></header>
-        <div id="backups"></div>
-      </article>
-<article class="card">
-        <header class="card-h"><h2>Descargar la app</h2></header>
-        <p class="set-p">Paquete completo con todas las actualizaciones instaladas. Sirve para pasárselo a Copilot
-          o como copia de seguridad.</p>
-        <label class="switch"><input type="checkbox" id="pkgDatos"><span class="track"></span>Incluir mis datos (shots y ajustes)</label>
-        <div class="hero-btns"><a class="btn primary" id="pkgBtn" href="#">
-          <svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Descargar paquete completo</a></div>
-      </article>
-      </div>
-
     </div>
 
     <div class="set-col">
-      
-
       <article class="card">
         <header class="card-h"><h2>Mi equipo</h2><span class="hint">se guarda aparte: las actualizaciones no lo cambian</span></header>
         <form id="equipoForm" novalidate>
@@ -346,6 +321,13 @@
             <div class="seg" id="eqDir">
               <button type="button" data-v="true">Más grueso</button>
               <button type="button" data-v="false">Más fino</button>
+            </div>
+          </div>
+          <div class="field" id="eqCorteField">
+            <span class="lbl">¿Puedes cortar el shot antes de que pare? <i class="tip" title="En la Sage: pulsar el botón otra vez. Así la app puede recomendarte cortarlo a cierto peso o tiempo.">?</i></span>
+            <div class="seg" id="eqCorte">
+              <button type="button" data-v="true">Sí, lo paro a mano</button>
+              <button type="button" data-v="false">No</button>
             </div>
           </div>
           <div class="field-row">
@@ -368,6 +350,34 @@
         </form>
       </article>
     </div>
+  </div>
+  <!-- Elementos de la versión de PC que app.js espera encontrar (no se usan en el móvil) -->
+  <div hidden>
+    <article class="card">
+        <header class="card-h"><h2>Instalar actualización</h2><span class="hint" id="verInfo"></span></header>
+        <p class="set-p">Instala el paquete de actualización (<code>.zip</code>) que te pase Copilot. Antes se hace una
+          copia de seguridad y después se ejecutan las pruebas automáticas: si algo falla, vuelve sola a tu versión actual.
+          Tus shots y ajustes no se tocan.</p>
+        <label class="drop" id="drop" for="updFile">
+          <input type="file" id="updFile" accept=".zip,application/zip">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          <b>Elige o arrastra aquí el paquete</b>
+          <span>espresso_lab_update_X.Y.Z.zip</span>
+        </label>
+        <div class="upd" id="updBox" aria-live="polite" hidden></div>
+      </article>
+    <article class="card">
+        <header class="card-h"><h2>Versiones anteriores</h2><span class="hint">se guardan las 5 últimas</span></header>
+        <div id="backups"></div>
+      </article>
+    <article class="card">
+        <header class="card-h"><h2>Descargar la app</h2></header>
+        <p class="set-p">Paquete completo con todas las actualizaciones instaladas. Sirve para pasárselo a Copilot
+          o como copia de seguridad.</p>
+        <label class="switch"><input type="checkbox" id="pkgDatos"><span class="track"></span>Incluir mis datos (shots y ajustes)</label>
+        <div class="hero-btns"><a class="btn primary" id="pkgBtn" href="#">
+          <svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Descargar paquete completo</a></div>
+      </article>
   </div>
 </section>
 </main>

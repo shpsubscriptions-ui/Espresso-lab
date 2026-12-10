@@ -128,10 +128,13 @@ const formVacio = () => ({
   cafe: "", origen: "", tueste: "Medio", perfil: "Equilibrado", notas_esperadas: "", fecha_tueste: "",
   molienda: "", dosis: "", tiempo: "", peso: "",
   defecto: "Ninguno", intensidad: 1, cuerpo: 0, gusto: 3, notas_cata: [],
-  plano: false, canalizacion: false, notas: "",
+  plano: false, canalizacion: false, notas: "", corte_manual: false,
 });
 const CATA_VACIA = { tiempo: "", peso: "", defecto: "Ninguno", intensidad: 1, cuerpo: 0, gusto: 3,
                      notas_cata: [], plano: false, canalizacion: false, notas: "" };
+/* ¿Se puede cortar a mano? Solo con la máquina que para sola y la opción activada en Mi equipo */
+const puedeCortar = () => esVolumetrico() && !!state.meta.puedo_cortar;
+const textoCorte = (g, s) => `corta a ≈ ${fmt(g, 0)} g${Number.isFinite(s) ? ` (~${fmt(s, 0)} s)` : ""}`;
 
 const state = {
   meta: null,
@@ -194,6 +197,7 @@ function buildControls() {
   single("#intensidad", "intensidad", Number);
   single("#cuerpo", "cuerpo", Number);
   single("#gusto", "gusto", Number);
+  single("#corte", "corte_manual", v => v === "true");
 
   // Notas de cata: se pueden marcar varias
   $("#notasCata").addEventListener("click", e => {
@@ -250,6 +254,17 @@ function aplicarMeta() {
   $('.inst[data-key="peso"] .inst-u').textContent = vol ? "g · la máquina para sola" : "g líquido";
   $("#modeTag").hidden = !vol;
   $("#objLbl").textContent = vol ? "ratio objetivo" : "peso objetivo";
+  $("#corteField").hidden = !puedeCortar();
+  if (!puedeCortar()) state.form.corte_manual = false;
+  etiquetaPeso();
+}
+
+/* El peso es un resultado si la máquina para sola; si lo cortaste tú, es lo que hay en la taza */
+function etiquetaPeso() {
+  if (!esVolumetrico()) return;
+  const cortado = state.form.corte_manual;
+  $('.inst[data-key="peso"] .inst-l').textContent = cortado ? "Peso (al cortar)" : "Peso (resultado)";
+  $('.inst[data-key="peso"] .inst-u').textContent = cortado ? "g · lo cortaste tú" : "g · la máquina para sola";
 }
 
 function stepValue(key, dir) {
@@ -268,6 +283,8 @@ function syncUI() {
   mark("#perfil", f.perfil);
   mark("#defecto", f.defecto);
   mark("#cuerpo", f.cuerpo);
+  mark("#corte", f.corte_manual);
+  etiquetaPeso();
   $$("#notasCata button").forEach(b => {
     const on = f.notas_cata.includes(b.dataset.v);
     b.classList.toggle("on", on);
@@ -485,6 +502,7 @@ function shotPayload() {
     molienda: num(f.molienda), dosis: num(f.dosis), tiempo: num(f.tiempo), peso: num(f.peso),
     defecto: f.defecto, intensidad: f.intensidad, cuerpo: f.cuerpo, gusto: f.gusto,
     notas_cata: f.notas_cata, plano: f.plano, canalizacion: f.canalizacion,
+    corte_manual: puedeCortar() && f.corte_manual,
     notas_esperadas: f.notas_esperadas.trim(), notas: f.notas.trim(), fecha_tueste: f.fecha_tueste,
   };
 }
@@ -548,13 +566,20 @@ function renderHero(animate = false) {
     const chg = Math.abs(val - from) > 0.05;
     return `<div class="nx ${chg ? "chg" : ""}"><small>${lbl}</small><b>${fmt(val, dec)}${unit}${chg ? `<span class="from">${fmt(from, dec)}</span>` : ""}</b></div>`;
   };
-  const pesoItem = esVolumetrico()
-    ? `<div class="nx pred"><small>Peso esperado</small><b>≈ ${fmt(n.peso, 0)} g</b></div>`
-    : item("Peso", n.peso, " g", s.peso);
+  let pesoItem;
+  if (!esVolumetrico()) pesoItem = item("Peso", n.peso, " g", s.peso);
+  else if (n.corte) {
+    // Cortar a mano: el punto de corte es una palanca más (se resalta si cambia)
+    const cambia = !s.corte_manual || Math.abs(n.peso - s.peso) > 0.5;
+    pesoItem = `<div class="nx ${cambia ? "chg" : ""}"><small>Cortar a</small><b>≈ ${fmt(n.peso, 0)} g` +
+      `${cambia && s.corte_manual ? `<span class="from">${fmt(s.peso, 0)}</span>` : ""}</b></div>`;
+  } else if (s.corte_manual) {
+    pesoItem = `<div class="nx chg"><small>Final</small><b>que pare sola ≈ ${fmt(n.peso, 0)} g</b></div>`;
+  } else pesoItem = `<div class="nx pred"><small>Peso esperado</small><b>≈ ${fmt(n.peso, 0)} g</b></div>`;
   $("#nextRecipe").innerHTML =
     item("Molienda", n.molienda, "", s.molienda, 2) + item("Dosis", n.dosis, " g", s.dosis) +
     pesoItem +
-    `<div class="nx"><small>Tiempo aprox.</small><b>~${fmt(n.tiempo_objetivo, 0)} s</b></div>` +
+    `<div class="nx"><small>${n.corte ? "Cortar hacia" : "Tiempo aprox."}</small><b>~${fmt(n.tiempo_objetivo, 0)} s</b></div>` +
     `<div class="nx"><small>Ratio</small><b>1:${(n.peso / n.dosis).toFixed(2)}</b></div>`;
 
   $("#warns").innerHTML = (r.avisos || []).map(w => `<li>${esc(w)}</li>`).join("");
@@ -699,11 +724,15 @@ function usarSugerencia() {
   const changed = [];
   if (Math.abs(num(f.molienda) - n.molienda) > 0.01) changed.push("molienda");
   if (Math.abs(num(f.dosis) - n.dosis) > 0.01) changed.push("dosis");
-  Object.assign(f, { molienda: fmt(n.molienda, 2), dosis: fmt(n.dosis, 2) }, CATA_VACIA, { notas_cata: [] });
+  Object.assign(f, { molienda: fmt(n.molienda, 2), dosis: fmt(n.dosis, 2) }, CATA_VACIA,
+                { notas_cata: [], corte_manual: !!n.corte });
   syncUI();
-  state.targetMsg = esVolumetrico()
+  state.targetMsg = esVolumetrico() && n.corte
+    ? { h: `Molienda ${fmt(n.molienda, 2)} · ${fmt(n.dosis)} g → ${textoCorte(n.peso, n.tiempo_objetivo)}`,
+        p: "Pulsa el doble y vuelve a pulsarlo para pararlo cuando llegue a ese peso (o a ese tiempo, si no tienes báscula debajo). Después apunta tiempo, peso y cata." }
+    : esVolumetrico()
     ? { h: `Molienda ${fmt(n.molienda, 2)} · ${fmt(n.dosis)} g → espera ≈ ${fmt(n.peso, 0)} g en ~${fmt(n.tiempo_objetivo, 0)} s`,
-        p: "Pulsa el doble, pesa lo que salga y apunta tiempo, peso y cata." }
+        p: "Pulsa el doble, deja que pare sola, pesa lo que salga y apunta tiempo, peso y cata." }
     : { h: `Objetivo: ${fmt(n.peso)} g en ~${fmt(n.tiempo_objetivo, 0)} s`,
         p: "Prepara el shot con la receta cargada y apunta tiempo, peso y cata." };
   state.analysis = null;
@@ -732,7 +761,7 @@ function cremaBurst(origin) {
 }
 
 /* Carga una receta en Dial-in (desde «¿Qué buscas?» o «Calibración») */
-function cargarEnDial({ cafe, molienda, dosis, objetivo, msg }) {
+function cargarEnDial({ cafe, molienda, dosis, objetivo, msg, corte = false }) {
   const f = state.form;
   const c = cafe ? state.cafes.find(x => x.nombre === cafe) : null;
   if (c) {
@@ -743,7 +772,7 @@ function cargarEnDial({ cafe, molienda, dosis, objetivo, msg }) {
   if (molienda !== null && molienda !== undefined) f.molienda = fmt(molienda, 2);
   if (dosis !== null && dosis !== undefined) f.dosis = fmt(dosis, 2);
   if (objetivo) f.perfil = objetivo;
-  Object.assign(f, CATA_VACIA, { notas_cata: [] });
+  Object.assign(f, CATA_VACIA, { notas_cata: [], corte_manual: puedeCortar() && !!corte });
   state.analysis = null;
   state.targetMsg = msg;
   syncUI();
@@ -788,8 +817,8 @@ async function renderBuscar() {
     html += `<article class="card hero good">
       <div class="hero-top"><span class="badge good">Mejor receta para ${esc(quiere)}</span><span class="conf ${m.confianza}">confianza ${m.confianza}</span></div>
       <p class="hero-k">${b.cafe ? "" : esc(m.cafe) + " · "}lo que mejor te ha funcionado</p>
-      <div class="bres-rec">Molienda <span>${fmt(m.molienda, 2)}</span> · <span>${fmt(m.dosis)} g</span></div>
-      <p class="bres-sub">Suele salir ≈ ${fmt(m.peso_medio, 0)} g en ~${m.tiempo_medio} s · ratio 1:${m.ratio_medio.toFixed(2)}</p>
+      <div class="bres-rec">Molienda <span>${fmt(m.molienda, 2)}</span> · <span>${fmt(m.dosis)} g</span>${m.corte ? ` · <span>${textoCorte(m.peso_medio, m.tiempo_medio)}</span>` : ""}</div>
+      <p class="bres-sub">${m.corte ? `Cortándolo a mano: ≈ ${fmt(m.peso_medio, 0)} g en ~${m.tiempo_medio} s` : `Suele salir ≈ ${fmt(m.peso_medio, 0)} g en ~${m.tiempo_medio} s`} · ratio 1:${m.ratio_medio.toFixed(2)}</p>
       <div class="facts">
         <span class="fact"><b>${fmt(m.gusto_medio, 1)}/5</b>te gustó de media</span>
         <span class="fact"><b>${m.n}</b>${m.n === 1 ? "shot" : "shots"} con esta receta</span>
@@ -802,7 +831,7 @@ async function renderBuscar() {
     if (r.recetas.length > 1) {
       html += `<article class="card"><header class="card-h"><h2>Otras recetas que funcionaron</h2></header><div class="alts">` +
         r.recetas.slice(1).map((x, i) => `<div class="alt">
-          <div><b>${b.cafe ? "" : esc(x.cafe) + " · "}Molienda ${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g</b><br>
+          <div><b>${b.cafe ? "" : esc(x.cafe) + " · "}Molienda ${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g${x.corte ? " · " + textoCorte(x.peso_medio) : ""}</b><br>
           <span>≈ ${fmt(x.peso_medio, 0)} g en ~${x.tiempo_medio} s · ${fmt(x.gusto_medio, 1)}/5 · ${x.n} ${x.n === 1 ? "shot" : "shots"}</span></div>
           <span class="conf ${x.confianza}">${x.confianza}</span>
           <button type="button" class="btn ghost small" data-i="${i + 1}">Cargar</button></div>`).join("") +
@@ -815,8 +844,8 @@ async function renderBuscar() {
       <div class="hero-top"><span class="badge est">Estimación</span></div>
       <p class="hero-k">${r.n_base ? `Aún no tienes shots donde notaras ${esc(quiere)} y te gustaran` : "Todavía no hay shots aquí"}</p>
       ${tiene
-        ? `<div class="bres-rec">Prueba molienda <span>${fmt(e.molienda, 2)}</span> · <span>${fmt(e.dosis)} g</span></div>
-           <p class="bres-sub">Espera ≈ ${fmt(e.peso_esperado, 0)} g en ~${e.t_obj} s · ratio 1:${e.ratio_obj}</p>`
+        ? `<div class="bres-rec">Prueba molienda <span>${fmt(e.molienda, 2)}</span> · <span>${fmt(e.dosis)} g</span>${e.corte ? ` · <span>${textoCorte(e.peso_esperado)}</span>` : ""}</div>
+           <p class="bres-sub">${e.corte ? "Cortándolo a mano" : "Espera"} ≈ ${fmt(e.peso_esperado, 0)} g · ~${e.t_obj} s · ratio 1:${e.ratio_obj}</p>`
         : `<div class="bres-rec">Ratio <span>1:${e.ratio_obj}</span> · ~<span>${e.t_obj} s</span></div>`}
       <p class="hero-why">${esc(e.explicacion)}</p>
       ${tiene ? `<div class="hero-btns"><button type="button" class="btn primary" id="busLoad" data-est="1">
@@ -828,7 +857,9 @@ async function renderBuscar() {
   if (r.comparacion) {
     const c = r.comparacion, max = Math.max(c.con.ratio, c.sin.ratio) * 1.1;
     const mas = c.con.ratio < c.sin.ratio ? "más corto" : "más largo";
-    const dosisTxt = vol ? (c.con.ratio < c.sin.ratio ? " (en tu Sage: algo más de dosis)" : " (en tu Sage: algo menos de dosis)") : "";
+    const dosisTxt = !vol ? "" : c.con.ratio < c.sin.ratio
+      ? (puedeCortar() ? " (en tu Sage: algo más de dosis o cortarlo antes)" : " (en tu Sage: algo más de dosis)")
+      : " (en tu Sage: algo menos de dosis)";
     html += `<article class="card"><header class="card-h"><h2>Cuándo notas ${esc(obj)}</h2><span class="hint">shots sin defectos</span></header>
       <div class="cmp">
         <div class="cmp-row"><span>Lo notaste (${c.con.n})</span><span class="barra"><i style="width:${c.con.ratio / max * 100}%"></i></span><b>1:${c.con.ratio.toFixed(2)} · ${c.con.tiempo} s</b></div>
@@ -860,16 +891,17 @@ function bindBuscar() {
     if (!btn || !r) return;
     if (btn.dataset.est) {
       const est = r.estimacion;
-      cargarEnDial({ cafe: est.cafe, molienda: est.molienda, dosis: est.dosis, objetivo: r.objetivo,
-        msg: { h: `Prueba: molienda ${fmt(est.molienda, 2)} · ${fmt(est.dosis)} g → ≈ ${fmt(est.peso_esperado, 0)} g en ~${est.t_obj} s`,
+      cargarEnDial({ cafe: est.cafe, molienda: est.molienda, dosis: est.dosis, objetivo: r.objetivo, corte: est.corte,
+        msg: { h: `Prueba: molienda ${fmt(est.molienda, 2)} · ${fmt(est.dosis)} g → ${est.corte ? textoCorte(est.peso_esperado) : `≈ ${fmt(est.peso_esperado, 0)} g en ~${est.t_obj} s`}`,
                p: `Es una estimación para ${minus(r.objetivo)}. Haz el shot y apunta lo que notes.` } });
       toast("Estimación cargada");
       return;
     }
     const x = r.recetas[Number(btn.dataset.i)];
-    cargarEnDial({ cafe: x.cafe, molienda: x.molienda, dosis: x.dosis, objetivo: r.objetivo,
-      msg: { h: `Receta para ${minus(r.objetivo)}: molienda ${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g`,
-             p: `Suele salir ≈ ${fmt(x.peso_medio, 0)} g en ~${x.tiempo_medio} s. Haz el shot y apunta lo que notes.` } });
+    cargarEnDial({ cafe: x.cafe, molienda: x.molienda, dosis: x.dosis, objetivo: r.objetivo, corte: x.corte,
+      msg: { h: `Receta para ${minus(r.objetivo)}: molienda ${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g${x.corte ? " · " + textoCorte(x.peso_medio, x.tiempo_medio) : ""}`,
+             p: x.corte ? "Pulsa el doble y páralo tú al llegar a ese peso. Después apunta lo que notes."
+                        : `Suele salir ≈ ${fmt(x.peso_medio, 0)} g en ~${x.tiempo_medio} s. Haz el shot y apunta lo que notes.` } });
     toast("Receta cargada");
   });
 }
@@ -922,7 +954,7 @@ async function renderHistorial() {
       <span class="num">#${numero.get(s.id)}</span>
       <div class="t"><b>${esc(s.cafe)}</b><span>${esc(s.fecha || "")}${busco}${edad}</span></div>
       <div class="m"><small>Molienda</small>${fmt(s.molienda, 2)}</div>
-      <div class="m"><small>Receta</small>${fmt(s.dosis)}→${fmt(s.peso)} g</div>
+      <div class="m"><small>Receta</small>${fmt(s.dosis)}→${fmt(s.peso)} g${s.corte_manual ? ` <span class="cut" title="Lo cortaste tú">✂</span>` : ""}</div>
       <div class="m"><small>Tiempo</small>${fmt(s.tiempo, 0)} s</div>
       <div class="m"><small>Ratio</small>1:${s.ratio.toFixed(2)}</div>
       <div class="tagcell"><div class="tags">${tag}${notas || (tag ? "" : `<span class="tag ok">Sin defectos</span>`)}</div><div class="score" title="Te gustó ${s.gusto}/5">${score}</div></div>
@@ -1056,8 +1088,8 @@ async function renderCalibracion() {
     }
   }
   pts.forEach(p => {
-    const c = svg("circle", { cx: X(p.molienda), cy: Y(p.tiempo), r: 6.5, class: "pt" + (p.canalizacion ? " bad" : "") }, chart);
-    svg("title", {}, c).textContent = `Molienda ${p.molienda} · ${p.tiempo} s · ${p.dosis} g${p.canalizacion ? " · canalización (excluido)" : ""}`;
+    const c = svg("circle", { cx: X(p.molienda), cy: Y(p.tiempo), r: 6.5, class: "pt" + (p.canalizacion || p.corte_manual ? " bad" : "") }, chart);
+    svg("title", {}, c).textContent = `Molienda ${p.molienda} · ${p.tiempo} s · ${p.dosis} g${p.canalizacion ? " · canalización (excluido)" : p.corte_manual ? " · cortado a mano (excluido)" : ""}`;
   });
 
   const ring = (frac, label) => {
@@ -1070,7 +1102,7 @@ async function renderCalibracion() {
   if (!cal) {
     html += `<div class="card kpi">${ring(data.n / data.minimo, `${data.n}/${data.minimo}`)}
       <div><small>Calibrando</small><b>Faltan ${Math.max(0, data.minimo - data.n)} shots</b>
-      <p>Necesita ${data.minimo} shots sin canalización y con al menos dos moliendas distintas.</p></div></div>`;
+      <p>Necesita ${data.minimo} shots sin canalización, que pararan solos y con al menos dos moliendas distintas.</p></div></div>`;
   } else {
     const fiab = cal.r2 >= .7 ? "alta" : cal.r2 >= .4 ? "media" : "baja";
     html += `<div class="card kpi">${ring(cal.r2, fmt(cal.r2, 2))}
@@ -1085,7 +1117,7 @@ async function renderCalibracion() {
     const b = data.mejor;
     html += `<div class="card best"><small class="hint" style="margin:0">MEJOR SHOT HASTA AHORA</small>
       <h3>${esc(state.calCafe)} · te gustó ${b.gusto}/5${b.logrado && b.perfil !== "Equilibrado" ? ` · salió ${esc(minus(b.perfil))}` : ""}</h3>
-      <div class="rec">Molienda <span>${fmt(b.molienda, 2)}</span> · ${fmt(b.dosis)} → ${fmt(b.peso)} g · ${fmt(b.tiempo, 0)} s</div>
+      <div class="rec">Molienda <span>${fmt(b.molienda, 2)}</span> · ${fmt(b.dosis)} → ${fmt(b.peso)} g · ${fmt(b.tiempo, 0)} s${b.corte_manual ? " · cortado a mano" : ""}</div>
       <button type="button" class="btn primary small" id="loadBest"><svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Cargar en Dial-in</button>
       <p class="counts" style="margin-top:10px">Para elegir según lo que buscas, usa la pestaña «¿Qué buscas?».</p></div>`;
   }
@@ -1093,8 +1125,8 @@ async function renderCalibracion() {
   const lb = $("#loadBest");
   if (lb) lb.addEventListener("click", () => {
     const b = data.mejor;
-    cargarEnDial({ cafe: b.cafe, molienda: b.molienda, dosis: b.dosis, objetivo: b.perfil,
-      msg: { h: `Mejor shot cargado: ${fmt(b.peso)} g en ~${fmt(b.tiempo, 0)} s`,
+    cargarEnDial({ cafe: b.cafe, molienda: b.molienda, dosis: b.dosis, objetivo: b.perfil, corte: b.corte_manual,
+      msg: { h: b.corte_manual ? `Mejor shot cargado: ${textoCorte(b.peso, b.tiempo)}` : `Mejor shot cargado: ${fmt(b.peso)} g en ~${fmt(b.tiempo, 0)} s`,
              p: "Prepara el shot y apunta tiempo, peso y cata." } });
     toast("Mejor shot cargado");
   });
@@ -1198,6 +1230,7 @@ function rellenarEquipo(e) {
   state.equipo = { ...e };
   $$("#eqModo button").forEach(b => b.classList.toggle("on", b.dataset.v === e.modo_maquina));
   $$("#eqDir button").forEach(b => b.classList.toggle("on", b.dataset.v === String(e.numero_alto_es_grueso)));
+  rellenarEquipoParcial();
   $("#eqPaso").value = e.paso_molienda;
   $("#eqMin").value = e.dosis_cesta[0];
   $("#eqMax").value = e.dosis_cesta[1];
@@ -1271,11 +1304,17 @@ function bindAjustes() {
     const b = e.target.closest("button[data-v]");
     if (b) { state.equipo.numero_alto_es_grueso = b.dataset.v === "true"; rellenarEquipoParcial(); }
   });
+  $("#eqCorte").addEventListener("click", e => {
+    const b = e.target.closest("button[data-v]");
+    if (b) { state.equipo.puedo_cortar = b.dataset.v === "true"; rellenarEquipoParcial(); }
+  });
   $("#equipoForm").addEventListener("submit", guardarEquipo);
 }
 function rellenarEquipoParcial() {
   $$("#eqModo button").forEach(b => b.classList.toggle("on", b.dataset.v === state.equipo.modo_maquina));
   $$("#eqDir button").forEach(b => b.classList.toggle("on", b.dataset.v === String(state.equipo.numero_alto_es_grueso)));
+  $$("#eqCorte button").forEach(b => b.classList.toggle("on", b.dataset.v === String(state.equipo.puedo_cortar !== false)));
+  $("#eqCorteField").hidden = state.equipo.modo_maquina !== "volumetrico";
 }
 
 /* ---------- 11. Tema, pestañas y arranque ---------- */
