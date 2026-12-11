@@ -44,7 +44,7 @@
   /* =========================== 1. config =========================== */
   const config = {
     APP_NAME: "Espresso Lab",
-    VERSION: "1.6.0-movil",
+    VERSION: "1.8.0-movil",
     NUMERO_ALTO_ES_GRUESO: true,
     PASO_MOLIENDA: 1,
     MAX_PASOS_POR_CAMBIO: 4,
@@ -53,11 +53,17 @@
     PASO_DOSIS: 0.5,
     MAX_CAMBIO_DOSIS_G: 1.0,
     SEGUNDOS_POR_GRAMO_DOSIS: 2,
-    PUEDO_CORTAR: true,          // volumétrico: puedes parar el shot a mano antes de que pare la máquina
+    PUEDO_CORTAR: true,
+    PRIMERAS_GOTAS_DEFECTO_S: 10, TRANSICION_FRACCION: 0.5, TRANSICION_PESO: 0.5,
+    FLUJO_GOTA_TARDE_S: 15, FLUJO_LENTO_GOTAS_S: 10, FLUJO_RAPIDO_GOTAS_S: 4,
+    FLUJO_CAUDAL_MUY_BAJO: 0.7, FLUJO_CAUDAL_BAJO: 1.0,
+    FLUJO_CAUDAL_ALTO: 2.2, FLUJO_CAUDAL_MUY_ALTO: 2.8,          // volumétrico: puedes parar el shot a mano antes de que pare la máquina
     T_PRIMERAS_GOTAS: 6,         // s hasta que empieza a caer café (para estimar cuándo cortar)
     RATIO_MIN_CORTE: 1.3,        // nunca recomendar cortar por debajo de este ratio
     MIN_CORTE_G: 2,              // un corte debe quitar al menos estos gramos
-    DOSIS_CESTA: [16, 22],
+    DOSIS_CESTA: [16, 19], DOSIS_PREFERIDA: [17,19], DOSIS_HABITUAL:18,
+    PRIORIZAR_AHORRO:true, PREFERIR_MANTENER_MOLIENDA:true,
+    PRIMERAS_GOTAS_MIN:8, PRIMERAS_GOTAS_MAX:12, MIN_SHOTS_MOLIENDA_VALIDADA:3,
     CAFE_FRESCO_DIAS: 4,
     CAFE_PASADO_DIAS: 35,
     TUESTES: {
@@ -79,32 +85,56 @@
   const ajustesActuales = () => ({
     modo_maquina: config.MODO_MAQUINA, numero_alto_es_grueso: config.NUMERO_ALTO_ES_GRUESO,
     paso_molienda: config.PASO_MOLIENDA, dosis_cesta: [...config.DOSIS_CESTA], puedo_cortar: config.PUEDO_CORTAR,
+    primeras_gotas_min:config.PRIMERAS_GOTAS_MIN,primeras_gotas_max:config.PRIMERAS_GOTAS_MAX,
+    dosis_preferida:[...config.DOSIS_PREFERIDA],dosis_habitual:config.DOSIS_HABITUAL,
+    priorizar_ahorro:config.PRIORIZAR_AHORRO,preferir_mantener_molienda:config.PREFERIR_MANTENER_MOLIENDA, primeras_gotas_defecto: config.PRIMERAS_GOTAS_DEFECTO_S,
   });
   function validarAjustes(datos) {
     const base = { ...ajustesActuales() };
     for (const k of Object.keys(base)) if (datos && k in datos) base[k] = datos[k];
+    if(datos&&'dosis_cesta' in datos&&!('dosis_preferida' in datos||'dosis_habitual' in datos)){
+      const [lo,hi]=base.dosis_cesta;
+      const habitual=Math.min(Math.max(base.dosis_habitual,lo),hi);
+      base.dosis_habitual=habitual;
+      base.dosis_preferida=[Math.min(Math.max(base.dosis_preferida[0],lo),habitual),
+        Math.max(habitual,Math.min(base.dosis_preferida[1],hi))];
+    }
     if (!["volumetrico", "manual"].includes(base.modo_maquina)) throw new Error("Modo de máquina no válido.");
     if (typeof base.numero_alto_es_grueso !== "boolean") throw new Error("Dirección del molino no válida.");
     if (typeof base.puedo_cortar !== "boolean") throw new Error("Opción de cortar el shot no válida.");
+    const primeras = Number(base.primeras_gotas_defecto);
+    if (!Number.isFinite(primeras) || primeras < 0 || primeras > 20) throw new Error("Primeras gotas debe estar entre 0 y 20 s.");
     const paso = Number(base.paso_molienda), dMin = Number(base.dosis_cesta?.[0]), dMax = Number(base.dosis_cesta?.[1]);
     if (![paso, dMin, dMax].every(Number.isFinite)) throw new Error("Paso de molienda y dosis de la cesta deben ser números.");
     if (paso < 0.1 || paso > 5) throw new Error("El paso de molienda debe estar entre 0,1 y 5.");
     const [lo, hi] = config.LIMITES.dosis;
     if (!(lo <= dMin && dMin < dMax && dMax <= hi)) throw new Error(`La dosis de la cesta debe cumplir ${lo} ≤ mínimo < máximo ≤ ${hi} g.`);
+    const [gmin,gmax]=[Number(base.primeras_gotas_min),Number(base.primeras_gotas_max)];
+    const [pmin,pmax]=base.dosis_preferida.map(Number),habitual=Number(base.dosis_habitual);
+    if(!(0<=gmin&&gmin<gmax&&gmax<=25))throw new Error("Primeras gotas: mínimo < máximo, entre 0 y 25 s.");
+    if(!(dMin<=pmin&&pmin<=habitual&&habitual<=pmax&&pmax<=dMax))
+      throw new Error("La dosis preferida y habitual deben estar dentro de la capacidad de la cesta.");
+    if(typeof base.priorizar_ahorro!=="boolean"||typeof base.preferir_mantener_molienda!=="boolean")
+      throw new Error("Prioridades no válidas.");
     return { modo_maquina: base.modo_maquina, numero_alto_es_grueso: base.numero_alto_es_grueso, paso_molienda: paso,
-      dosis_cesta: [dMin, dMax], puedo_cortar: base.puedo_cortar };
+      dosis_cesta: [dMin, dMax], puedo_cortar: base.puedo_cortar, primeras_gotas_defecto: primeras,
+      primeras_gotas_min:gmin,primeras_gotas_max:gmax,dosis_preferida:[pmin,pmax],dosis_habitual:habitual,
+      priorizar_ahorro:base.priorizar_ahorro,preferir_mantener_molienda:base.preferir_mantener_molienda };
   }
   function aplicarAjustes(v) {
     config.MODO_MAQUINA = v.modo_maquina; config.NUMERO_ALTO_ES_GRUESO = v.numero_alto_es_grueso;
-    config.PASO_MOLIENDA = v.paso_molienda; config.DOSIS_CESTA = [...v.dosis_cesta]; config.PUEDO_CORTAR = v.puedo_cortar;
+    config.PASO_MOLIENDA = v.paso_molienda; config.DOSIS_CESTA = [...v.dosis_cesta]; config.PUEDO_CORTAR = v.puedo_cortar; config.PRIMERAS_GOTAS_DEFECTO_S = v.primeras_gotas_defecto;
+    config.PRIMERAS_GOTAS_MIN=v.primeras_gotas_min;config.PRIMERAS_GOTAS_MAX=v.primeras_gotas_max;
+    config.DOSIS_PREFERIDA=[...v.dosis_preferida];config.DOSIS_HABITUAL=v.dosis_habitual;
+    config.PRIORIZAR_AHORRO=v.priorizar_ahorro;config.PREFERIR_MANTENER_MOLIENDA=v.preferir_mantener_molienda;
   }
   try { const a = JSON.parse(localStorage.getItem(CLAVE_AJUSTES) || "null"); if (a) aplicarAjustes(validarAjustes(a)); } catch { /* por defecto */ }
 
   /* =========================== 2. models =========================== */
   const CAMPOS = ["cafe", "origen", "tueste", "perfil", "molienda", "dosis", "tiempo", "peso", "defecto", "intensidad",
-    "cuerpo", "gusto", "notas_cata", "plano", "canalizacion", "notas_esperadas", "notas", "fecha", "fecha_tueste", "corte_manual"];
-  const FLOATS = ["molienda", "dosis", "tiempo", "peso"], INTS = { intensidad: 1, cuerpo: 0, gusto: 3 };
-  const BOOLS = ["plano", "canalizacion", "corte_manual"];
+    "cuerpo", "gusto", "notas_cata", "plano", "canalizacion", "notas_esperadas", "notas", "fecha", "fecha_tueste", "corte_manual", "primeras_gotas", "flujo", "color_final", "grumos", "transicion", "purgado", "molienda_anterior"];
+  const FLOATS = ["molienda", "dosis", "tiempo", "peso", "primeras_gotas", "molienda_anterior"], INTS = { intensidad: 1, cuerpo: 0, gusto: 3 };
+  const BOOLS = ["plano", "canalizacion", "corte_manual", "transicion", "purgado"];
   const SEP_NOTAS = " | ";
 
   function nuevoShot(d) {
@@ -115,6 +145,9 @@
       notas_cata: d.notas_cata ?? "", plano: !!d.plano, canalizacion: !!d.canalizacion,
       notas_esperadas: d.notas_esperadas ?? "", notas: d.notas ?? "", fecha: d.fecha ?? "", fecha_tueste: d.fecha_tueste ?? "",
       corte_manual: !!d.corte_manual,
+      primeras_gotas: d.primeras_gotas ?? 0, flujo: d.flujo || "normal", color_final: d.color_final || "marron",
+      grumos: d.grumos || "algunos", transicion: !!d.transicion, purgado: !!d.purgado,
+      molienda_anterior: d.molienda_anterior ?? 0,
     };
   }
   const ratio = s => s.dosis ? s.peso / s.dosis : 0;
@@ -221,6 +254,10 @@
       else if (d < 0) e.push("La fecha de tueste es posterior a la del shot");
       else if (d > 365) e.push("La fecha de tueste tiene más de un año: revísala");
     }
+    if(!["gota","fino","normal","rapido","irregular"].includes(s.flujo))e.push("Tipo de chorro desconocido");
+    if(!["oscuro","marron","claro"].includes(s.color_final))e.push("Color final desconocido");
+    if(!["suelto","algunos","muchos"].includes(s.grumos))e.push("Grumos desconocidos");
+    if(s.primeras_gotas<0||(s.primeras_gotas&&s.primeras_gotas>=s.tiempo))e.push("Primeras gotas debe ser anterior al tiempo total");
     return e;
   }
   function objetivos(tueste, perfil) {
@@ -251,7 +288,59 @@
     return tiempo * pesoObj / peso;
   }
 
-  function diagnosticar(shot, sPorPaso = null, retencion = null, sPorGramo = null, aguaMaquina = null) {
+  function moliendaEfectiva(s){return s.transicion&&!s.purgado&&s.molienda_anterior>0?
+    s.molienda_anterior+config.TRANSICION_FRACCION*(s.molienda-s.molienda_anterior):s.molienda;}
+  function evaluarFlujo(s){
+    const t0=s.primeras_gotas>0?s.primeras_gotas:config.PRIMERAS_GOTAS_DEFECTO_S;
+    const caudal=s.tiempo>t0?s.peso/(s.tiempo-t0):null;
+    if(s.flujo==="normal"&&!(s.primeras_gotas>0))return {nivel:"sin_datos",caudal,t0,accion:null};
+    if(s.flujo==="irregular")return {nivel:"irregular",caudal,t0,accion:"preparacion"};
+    let pts=({gota:4,fino:1,normal:0,rapido:-2})[s.flujo]??0;
+    if(t0>=Math.max(15,config.PRIMERAS_GOTAS_MAX+3))pts+=2;
+    else if(t0>config.PRIMERAS_GOTAS_MAX)pts++;
+    else if(t0<Math.min(4,config.PRIMERAS_GOTAS_MIN-2))pts--;
+    if(caudal!==null){if(caudal<.7)pts+=2;else if(caudal<1)pts++;else if(caudal>2.8)pts-=2;else if(caudal>2.2)pts--;}
+    const nivel=pts>=4?"ahogado":pts>=2?"lento":pts<=-4?"muy_rapido":pts<=-2?"rapido":"normal";
+    return {nivel,caudal,t0,accion:["ahogado","lento"].includes(nivel)?"resistencia_alta":
+      ["rapido","muy_rapido"].includes(nivel)?"resistencia_baja":null};
+  }
+  const buenFlujo=s=>!["ahogado","muy_rapido","irregular"].includes(evaluarFlujo(s).nivel);
+  function cargaCesta(d){const [mn,mx]=config.DOSIS_CESTA,t=(mx-mn)/3;
+    return d<=mn+t?"baja":d>=mx-t?"alta":"media";}
+
+  function moliendaValidada(shots,actual){
+    return shots.filter(x=>x.molienda===actual&&!x.transicion&&!x.canalizacion&&
+      evaluarFlujo(x).nivel==="normal"&&x.defecto==="Ninguno"&&x.gusto>=3).length>=config.MIN_SHOTS_MOLIENDA_VALIDADA;
+  }
+  function elegirAjuste(s,obj,historial=[],preferencia="sabor"){
+    if(config.MODO_MAQUINA!=="volumetrico"||s.corte_manual)return null;
+    const delta=obj-ratio(s);if(Math.abs(delta)<.045)return null;
+    const [dmin,dmax]=config.DOSIS_CESTA,[pmin,pmax]=config.DOSIS_PREFERIDA,k=config.RETENCION_G_POR_G;
+    const opciones=[];
+    if(delta<0&&config.PUEDO_CORTAR){
+      const p=Math.max(round(s.dosis*config.RATIO_MIN_CORTE),round(s.dosis*obj));
+      if(s.peso-p>=config.MIN_CORTE_G)opciones.push(["corte",p,Math.abs(p/s.dosis-obj),"Mantiene molienda y dosis; concentra al recoger menos líquido."]);
+    }
+    const agua=s.peso+k*s.dosis;
+    for(const d of [s.dosis-.5,s.dosis+.5,s.dosis-1,s.dosis+1]){
+      if(d<dmin||d>dmax)continue;
+      const r=(agua-k*d)/d;
+      if(delta*(r-ratio(s))<=0)continue;
+      const error=Math.abs(r-obj);
+      let penal=(d<pmin||d>pmax)?.8:0;
+      if(config.PRIORIZAR_AHORRO)penal+=.4*Math.max(0,d-config.DOSIS_HABITUAL);
+      penal+=Math.abs(d-s.dosis)*.25;
+      opciones.push(["dosis",d,error+penal,"Ajusta el ratio con dosis, sin cambiar la molienda."]);
+    }
+    if(!opciones.length)return null;
+    function score(o){let penal=0;
+      if(o[0]==="dosis")penal=Math.min(2,historial.filter(x=>x.cafe===s.cafe&&Math.abs(x.dosis-o[1])<.01&&x.defecto!=="Ninguno"&&x.gusto<=2).length*.5);
+      return o[2]+penal+(o[0]==="corte"&&preferencia==="sabor"?.15:0);
+    }
+    opciones.sort((a,b)=>score(a)-score(b));
+    return [opciones[0][0],opciones[0][1],opciones[0][3]];
+  }
+  function diagnosticar(shot, sPorPaso = null, retencion = null, sPorGramo = null, aguaMaquina = null, historial = []) {
     const obj = objetivos(shot.tueste, shot.perfil), dist = distancias(shot, obj);
     const eR = dist.ratio, eT = dist.tiempo;
     const mol = shot.molienda, dosis = shot.dosis, peso = shot.peso, tiempo = shot.tiempo, r = ratio(shot);
@@ -363,10 +452,54 @@
     };
     const avisoRapido = "Salió rápido y con aspereza: si el chorro fue irregular o salpicó, revisa la distribución y el tamper (puede haber canalización).";
 
+    // Antes de la cata, revisar resistencia/chorro observado.
+    const flujoInfo=evaluarFlujo(shot),nivel=flujoInfo.nivel;
+    if(nivel==="irregular")return rec("Flujo irregular: posible canalización",
+      "Mantén la receta; distribuye con WDT y nivela el tamper.",
+      "Las salpicaduras pueden indicar extracción desigual; no cambies molienda ni dosis aún.",receta());
+    if(["ahogado","lento","rapido","muy_rapido"].includes(nivel)){
+      if(shot.transicion&&!shot.purgado&&["lento","rapido"].includes(nivel))
+        return rec("Molienda en transición","Repite el mismo número de molienda.",
+          "El primer shot tras cambiar el dial puede contener café de la molienda anterior.",receta());
+      const carga=cargaCesta(dosis),rapido=["rapido","muy_rapido"].includes(nivel);
+      let pasos=["ahogado","muy_rapido"].includes(nivel)?2:1;
+      if(shot.transicion&&!shot.purgado)pasos=1;
+      if(rapido&&carga==="baja"&&dosis+1<=dMax)
+        return rec("Flujo demasiado rápido",`Sube la dosis: ${g(dosis)} g → ${g(dosis+1)} g.`,
+          "La cesta lleva poca dosis para el flujo observado.",receta(mol,dosis+1,pesoPrevisto(dosis+1),tiempo+segG));
+      if(!rapido&&carga==="alta"&&shot.grumos!=="muchos"&&dosis-1>=dMin)
+        return rec("Flujo demasiado lento",`Baja la dosis: ${g(dosis)} g → ${g(dosis-1)} g.`,
+          "La cesta está muy cargada; reducir la dosis puede disminuir la resistencia.",
+          receta(mol,dosis-1,pesoPrevisto(dosis-1),tiempo-segG));
+      const dir=rapido?"fino":"grueso",delta=pasos*config.PASO_MOLIENDA*((dir==="fino")===config.NUMERO_ALTO_ES_GRUESO?-1:1);
+      let motivo=rapido?"Sale demasiado rápido: falta resistencia.":"El agua encuentra demasiada resistencia incluso con esta dosis.";
+      if(shot.grumos==="muchos")motivo+=" Los grumos son una pista, no una prueba; usa WDT.";
+      return rec("Flujo "+nivel.replace("_"," "),`Molienda más ${rapido?"fina":"gruesa"}: ${g(mol)} → ${g(mol+delta)}.`,
+        motivo,receta(mol+delta,dosis,peso,tiempo+(rapido?-2:2)*pasos));
+    }
+    function alternativaRatio(destino,diag,motivo,preferencia="sabor"){
+      const alt=elegirAjuste(shot,destino,historial,preferencia);if(!alt)return null;
+      const [tipo,valor,razon]=alt;
+      if(tipo==="corte")return cortar(valor/dosis,diag,motivo+" "+razon);
+      const nueva=valor,pN=pesoPrevisto(nueva);
+      return rec(diag,`${nueva>dosis?"Sube":"Baja"} la dosis: ${g(dosis)} g → ${g(nueva)} g.`,
+        motivo+" "+razon,receta(mol,nueva,pN,tiempo+segG*(nueva-dosis)));
+    }
     // 1. Canalización
     if (shot.canalizacion)
       return rec("Extracción desigual (canalización)", "Mantén la receta y mejora la preparación: distribución (WDT), tamper nivelado, cesta limpia y seca.",
         "Agrio y áspero a la vez: el agua pasa por caminos preferentes.", receta());
+    if(config.PREFERIR_MANTENER_MOLIENDA && ["normal","sin_datos"].includes(nivel) &&
+       shot.intensidad===1 && shot.cuerpo>=0 && !shot.canalizacion && moliendaValidada(historial,mol)){
+      if(shot.defecto==="Agrio"){
+        const alt=alternativaRatio(r+config.AJUSTE_RATIO,"Agrio leve con molienda validada",
+          "La molienda ha funcionado en otros shots; primero ajustamos el ratio.");if(alt)return alt;
+      }
+      if(shot.defecto==="Áspero / astringente"){
+        const alt=alternativaRatio(r-config.AJUSTE_RATIO,"Aspereza leve con molienda validada",
+          "La molienda ha funcionado en otros shots; primero ajustamos el ratio.");if(alt)return alt;
+      }
+    }
     // 2. Áspero y aguado: sobra el final del shot
     if (shot.defecto === "Áspero / astringente" && shot.cuerpo <= -1) {
       if (eT <= -config.CERCA) avisos.push(avisoRapido);
@@ -410,7 +543,9 @@
     }
     // 6. Poco cuerpo
     if (shot.cuerpo <= -1) {
-      if (eR > 0) return bajarRatio(pasoRatio(r, obj.ratio_min), "Poco cuerpo (ratio alto)", "Menos agua por gramo de café = bebida más concentrada.", "corte");
+      if (eR > 0) return alternativaRatio(pasoRatio(r,obj.ratio_min),"Poco cuerpo (ratio alto)",
+        "Reducir el ratio puede aumentar la concentración.","cuerpo") ||
+        bajarRatio(pasoRatio(r, obj.ratio_min), "Poco cuerpo (ratio alto)", "Menos agua por gramo de café = bebida más concentrada.", "corte");
       return subirDosis("Poco cuerpo", "Más café = más sólidos disueltos y más textura.");
     }
     // 7. Plano
@@ -431,7 +566,8 @@
       else if (!ok) { diag = `No se nota ${buscado}`; base = `No notaste ${buscado}.`; }
       else { diag = `Se nota ${buscado}, pero puede ir a más`; base = `Se nota ${buscado}, pero no te ha convencido del todo.`; }
       if (sesgo > 0) return subirRatio(r + config.AJUSTE_RATIO, diag, base + " Un ratio más largo abre acidez y fruta.");
-      return bajarRatio(r - config.AJUSTE_RATIO, diag, base + " Un ratio más corto concentra dulzor y notas de cacao.");
+      return alternativaRatio(r-config.AJUSTE_RATIO,diag,base+" Un ratio más corto concentra dulzor y notas de cacao.") ||
+        bajarRatio(r - config.AJUSTE_RATIO, diag, base + " Un ratio más corto concentra dulzor y notas de cacao.");
     }
     // 9. Equilibrio
     if (Math.abs(eR) > config.CERCA)
@@ -440,10 +576,12 @@
   }
 
   /* =========================== 5. calibration =========================== */
-  function ajuste(gs, ds, ys) {
-    const mg = media(gs), md = media(ds), my = media(ys);
+  function ajuste(gs, ds, ys, pesos = null) {
+    pesos=pesos||gs.map(()=>1);const sw=pesos.reduce((a,b)=>a+b,0);
+    const wm=xs=>xs.reduce((a,x,i)=>a+x*pesos[i],0)/sw;
+    const mg = wm(gs), md = wm(ds), my = wm(ys);
     const gc = gs.map(x => x - mg), dc = ds.map(x => x - md), yc = ys.map(x => x - my);
-    const sum = (a, b) => a.reduce((t, x, i) => t + x * b[i], 0);
+    const sum = (a, b) => a.reduce((t, x, i) => t + pesos[i] * x * b[i], 0);
     const sgg = sum(gc, gc), sdd = sum(dc, dc), sgd = sum(gc, dc), sgy = sum(gc, yc), sdy = sum(dc, yc);
     if (sgg === 0 && sdd === 0) return null;
     const det = sgg * sdd - sgd ** 2;
@@ -452,19 +590,20 @@
     else if (sgg > 1e-9) { b = sgy / sgg; c = 0; }
     else { b = 0; c = sdy / sdd; }
     const a = my - b * mg - c * md;
-    const ssRes = ys.reduce((t, y, i) => t + (y - (a + b * gs[i] + c * ds[i])) ** 2, 0), ssTot = sum(yc, yc);
+    const ssRes = ys.reduce((t, y, i) => t + pesos[i]*(y - (a + b * gs[i] + c * ds[i])) ** 2, 0), ssTot = sum(yc, yc);
     return [a, b, c, ssTot ? 1 - ssRes / ssTot : 0];
   }
   function calibrar(shots) {
-    shots = shots.filter(s => !s.canalizacion && !s.corte_manual);
+    shots = shots.filter(s => !s.canalizacion && !s.corte_manual && buenFlujo(s));
     if (shots.length < config.MIN_SHOTS_CALIBRACION) return null;
-    const gs = shots.map(s => s.molienda), ds = shots.map(s => s.dosis);
+    const gs = shots.map(moliendaEfectiva), ds = shots.map(s => s.dosis);
+    const pesos=shots.map(s=>s.transicion&&!s.purgado?config.TRANSICION_PESO:1);
     if (new Set(gs).size < 2) return null;
-    const [a, b, c, r2] = ajuste(gs, ds, shots.map(s => s.tiempo));
+    const [a, b, c, r2] = ajuste(gs, ds, shots.map(s => s.tiempo),pesos);
     const sPorPaso = (config.NUMERO_ALTO_ES_GRUESO ? -b : b) * config.PASO_MOLIENDA;
     let retencion = null;
     if (new Set(ds).size >= 2) {
-      const [, , cp, r2p] = ajuste(gs, ds, shots.map(s => s.peso));
+      const [, , cp, r2p] = ajuste(gs, ds, shots.map(s => s.peso),pesos);
       if (-cp >= 0.3 && -cp <= 4 && r2p >= 0.3) retencion = round(-cp, 2);
     }
     return { n: shots.length, s_por_paso: sPorPaso > 0 ? round(sPorPaso, 2) : null, s_por_gramo: round(c, 2), r2: round(r2, 2), retencion, a, b, c, dosis_media: media(ds) };
@@ -477,7 +616,7 @@
     return n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
   }
   function mejorReceta(shots) {
-    const buenos = shots.filter(s => s.defecto === "Ninguno" && !s.canalizacion);
+    const buenos = shots.filter(s => s.defecto === "Ninguno" && !s.canalizacion && buenFlujo(s));
     if (!buenos.length) return null;
     let mejor = null, clave = null;
     buenos.forEach((s, i) => {
@@ -496,7 +635,7 @@
       if (!(tueste in config.TUESTES)) throw new ApiError(422, `Tueste desconocido: ${tueste}`);
       base = shots.filter(s => s.tueste === tueste); ambito = `tus cafés de tueste ${tueste.toLowerCase()}`;
     } else { base = [...shots]; ambito = "todos tus cafés"; }
-    const limpios = base.filter(s => s.defecto === "Ninguno" && !s.canalizacion);
+    const limpios = base.filter(s => s.defecto === "Ninguno" && !s.canalizacion && buenFlujo(s));
     const logra = s => objetivo === "Equilibrado" || notasLista(s).includes(objetivo);
     const grupos = new Map();
     limpios.forEach((s, i) => {
@@ -580,15 +719,23 @@
       plano: !!body.plano, canalizacion: !!body.canalizacion, notas_esperadas: body.notas_esperadas ?? "", notas: body.notas ?? "",
       fecha: ahora(), fecha_tueste: String(body.fecha_tueste ?? "").trim(),
       corte_manual: config.MODO_MAQUINA === "volumetrico" && !!body.corte_manual,
+      primeras_gotas: body.primeras_gotas??0, flujo:body.flujo||"normal", color_final:body.color_final||"marron",
+      grumos:body.grumos||"algunos",transicion:!!body.transicion,purgado:!!body.purgado,
+      molienda_anterior:body.molienda_anterior??0,
     });
     s.cafe = nombreCanonico(s.cafe) || "Sin nombre";
+    const prev=deCafe(s.cafe);
+    if(prev.length&&s.molienda!==prev[prev.length-1].molienda){s.molienda_anterior=prev[prev.length-1].molienda;
+      if(!s.purgado)s.transicion=true;}
+    if(s.purgado)s.transicion=false;
     const e = validar(s);
     if (e.length) throw new ApiError(422, e);
     return s;
   }
   function shotDict(s, i) {
     const d = { ...s, ratio: round(ratio(s), 2), caudal: round(caudal(s), 2), dias_tueste: diasDesdeTueste(s),
-      notas_cata_lista: notasLista(s), logrado: logrado(s) };
+      notas_cata_lista: notasLista(s), logrado: logrado(s),
+      molienda_efectiva:round(moliendaEfectiva(s),2),flujo_nivel:evaluarFlujo(s).nivel };
     if (i !== undefined) d.id = i;
     return d;
   }
@@ -596,8 +743,8 @@
     const cal = calibrar(deCafe(s.cafe));
     const k = cal && cal.retencion ? cal.retencion : config.RETENCION_G_POR_G;
     const agua = s.corte_manual ? estimarAgua(cargar(), k) : null;
-    const rec = diagnosticar(s, cal ? cal.s_por_paso : null, cal ? cal.retencion : null, cal ? cal.s_por_gramo : null, agua);
-    return { shot: shotDict(s), objetivos: objetivos(s.tueste, s.perfil), recomendacion: rec, calibrado: !!(cal && cal.s_por_paso) };
+    const rec = diagnosticar(s, cal ? cal.s_por_paso : null, cal ? cal.retencion : null, cal ? cal.s_por_gramo : null, agua, deCafe(s.cafe));
+    return { flujo:evaluarFlujo(s),shot: shotDict(s), objetivos: objetivos(s.tueste, s.perfil), recomendacion: rec, calibrado: !!(cal && cal.s_por_paso) };
   }
 
   function rutas(metodo, ruta, q, body) {
@@ -605,7 +752,7 @@
       app: config.APP_NAME, version: config.VERSION, tuestes: Object.keys(config.TUESTES), perfiles: config.PERFILES,
       notas: config.NOTAS, defectos: config.DEFECTOS, dosis_cesta: [...config.DOSIS_CESTA],
       numero_alto_es_grueso: config.NUMERO_ALTO_ES_GRUESO, paso_molienda: config.PASO_MOLIENDA, modo_maquina: config.MODO_MAQUINA,
-      puedo_cortar: config.PUEDO_CORTAR, cafe_fresco_dias: config.CAFE_FRESCO_DIAS, cafe_pasado_dias: config.CAFE_PASADO_DIAS,
+      puedo_cortar: config.PUEDO_CORTAR, primeras_gotas_defecto: config.PRIMERAS_GOTAS_DEFECTO_S, cafe_fresco_dias: config.CAFE_FRESCO_DIAS, cafe_pasado_dias: config.CAFE_PASADO_DIAS,
     };
     if (metodo === "GET" && ruta === "/api/objetivos") {
       const t = q.get("tueste") || "Medio", p = q.get("perfil") || "Equilibrado";
@@ -692,5 +839,5 @@
     },
   };
   /* Para las pruebas automáticas (node) */
-  window.EspressoLabCore = { diagnosticar, calibrar, estimarAgua, buscar, objetivos, desdeFila, nuevoShot, aCSV, leerCSV, config };
+  window.EspressoLabCore = { diagnosticar, calibrar, estimarAgua, buscar, objetivos, desdeFila, nuevoShot, aCSV, leerCSV, config, evaluarFlujo, moliendaEfectiva, elegirAjuste, moliendaValidada };
 })();

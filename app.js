@@ -129,9 +129,13 @@ const formVacio = () => ({
   molienda: "", dosis: "", tiempo: "", peso: "",
   defecto: "Ninguno", intensidad: 1, cuerpo: 0, gusto: 3, notas_cata: [],
   plano: false, canalizacion: false, notas: "", corte_manual: false,
+  primeras_gotas: "", flujo: "normal", color_final: "marron", grumos: "algunos",
+  transicion: false, purgado: false, molienda_anterior: 0,
 });
 const CATA_VACIA = { tiempo: "", peso: "", defecto: "Ninguno", intensidad: 1, cuerpo: 0, gusto: 3,
-                     notas_cata: [], plano: false, canalizacion: false, notas: "" };
+                     notas_cata: [], plano: false, canalizacion: false, notas: "",
+                     primeras_gotas: "", flujo: "normal", color_final: "marron", grumos: "algunos",
+                     transicion: false, purgado: false };
 /* ¿Se puede cortar a mano? Solo con la máquina que para sola y la opción activada en Mi equipo */
 const puedeCortar = () => esVolumetrico() && !!state.meta.puedo_cortar;
 const textoCorte = (g, s) => `corta a ≈ ${fmt(g, 0)} g${Number.isFinite(s) ? ` (~${fmt(s, 0)} s)` : ""}`;
@@ -180,6 +184,22 @@ function buildControls() {
       <path d="M9.5 5.5c4.5 5 2 13 7 19" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg>${v}</button>`).join("");
 
   aplicarMeta();
+
+  const opciones = {
+    flowChoice: [["gota","Gota a gota"],["fino","Fino y lento"],["normal","Normal"],["rapido","Rápido y grueso"],["irregular","Irregular / salpica"]],
+    colorChoice: [["oscuro","Oscuro"],["marron","Marrón"],["claro","Claro pronto"]],
+    grumosChoice: [["suelto","Suelto"],["algunos","Algunos grumos"],["muchos","Muchos grumos"]]
+  };
+  for(const [id,items] of Object.entries(opciones)) {
+    $("#"+id).innerHTML=items.map(([v,t])=>`<button class="chip" type="button" data-v="${v}">${t}</button>`).join("");
+    $("#"+id).addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;
+      state.form[{flowChoice:"flujo",colorChoice:"color_final",grumosChoice:"grumos"}[id]]=b.dataset.v;
+      syncUI();onFormChange(id);});
+  }
+  $("#primerasGotas").addEventListener("input",e=>{state.form.primeras_gotas=e.target.value;onFormChange("primeras_gotas");});
+  for(const key of ["transicion","purgado"]){$("#"+key).addEventListener("change",e=>{
+    state.form[key]=e.target.checked;if(key==="purgado"&&e.target.checked)state.form.transicion=false;
+    syncUI();onFormChange(key);});}
 
   // Eventos: selectores de un valor
   const single = (sel, key, cast = v => v) => {
@@ -283,6 +303,11 @@ function syncUI() {
   mark("#perfil", f.perfil);
   mark("#defecto", f.defecto);
   mark("#cuerpo", f.cuerpo);
+  for(const [id,key] of [["flowChoice","flujo"],["colorChoice","color_final"],["grumosChoice","grumos"]])
+    $$("#"+id+" button").forEach(b=>b.classList.toggle("on",b.dataset.v===f[key]));
+  $("#primerasGotas").value=f.primeras_gotas;
+  $("#transicion").checked=f.transicion;$("#purgado").checked=f.purgado;
+  renderFlow();
   mark("#corte", f.corte_manual);
   etiquetaPeso();
   $$("#notasCata button").forEach(b => {
@@ -348,6 +373,12 @@ async function refreshObjetivos() {
 }
 
 async function onFormChange(key) {
+  if(key==="molienda" && state.form.molienda_anterior>0){
+    const changed=Number(state.form.molienda)!==Number(state.form.molienda_anterior);
+    state.form.transicion=changed&&!state.form.purgado;
+    $("#transicion").checked=state.form.transicion;
+  }
+  renderFlow();
   if (key === "tueste" || key === "perfil") await refreshObjetivos();
   if (key === "cafe") reloadPast();
   updateLive();
@@ -419,6 +450,7 @@ function elegirCafe(c, avisar = true) {
                      notas_esperadas: c.notas_esperadas, fecha_tueste: c.fecha_tueste || "" });
   const recetaVacia = !String(f.molienda).trim() && !String(f.dosis).trim();
   if (recetaVacia) Object.assign(f, { molienda: fmt(c.ultimo.molienda, 2), dosis: fmt(c.ultimo.dosis, 2) });
+  state.form.molienda_anterior = c.ultimo.molienda;
   state.appliedCafe = c.nombre;
   syncUI();
   renderCafeList(false);
@@ -495,6 +527,22 @@ function updateLive() {
 }
 
 /* ---------- 5. Análisis ---------- */
+function renderFlow() {
+  const f=state.form, g=$("#flowStream");if(!g)return;
+  const colores={oscuro:"#2a160c",marron:"#6b3c1e",claro:"#c59a67"}, col=colores[f.color_final];
+  const shapes={gota:Array.from({length:3},(_,i)=>`<circle class="drop" cx="80" cy="${34+i*12}" r="3.3" fill="${col}" style="animation-delay:${i*.5}s"/>`).join(""),
+    fino:`<path class="flowline" d="M80 30V105" stroke="${col}" stroke-width="2" fill="none"/>`,
+    normal:`<path class="flowline" d="M80 30V105" stroke="${col}" stroke-width="5" fill="none"/>`,
+    rapido:`<path class="flowline" d="M80 30V105" stroke="${col}" stroke-width="12" fill="none"/>`,
+    irregular:`<path class="flowline" d="M78 30L68 103M83 30L95 103" stroke="${col}" stroke-width="3" fill="none"/>`};
+  g.innerHTML=shapes[f.flujo]||shapes.normal;$("#flowCup").setAttribute("fill",col);
+  const t=num(f.tiempo),p=num(f.peso),t0=num(f.primeras_gotas);
+  const start=Number.isFinite(t0)&&t0>0?t0:(state.meta?.primeras_gotas_defecto||7);
+  const caudal=t>start&&p>0?p/(t-start):null;
+  $("#flowRate").textContent=caudal!==null?`Caudal aproximado: ${fmt(caudal,2)} g/s` : "El caudal se calcula desde las primeras gotas.";
+  $("#flowLevel").textContent="Chorro: "+({gota:"gota a gota",fino:"fino y lento",normal:"normal",rapido:"rápido",irregular:"irregular"}[f.flujo]||"normal");
+}
+
 function shotPayload() {
   const f = state.form;
   return {
@@ -503,6 +551,9 @@ function shotPayload() {
     defecto: f.defecto, intensidad: f.intensidad, cuerpo: f.cuerpo, gusto: f.gusto,
     notas_cata: f.notas_cata, plano: f.plano, canalizacion: f.canalizacion,
     corte_manual: puedeCortar() && f.corte_manual,
+    primeras_gotas: Number.isFinite(num(f.primeras_gotas)) ? num(f.primeras_gotas) : 0,
+    flujo: f.flujo, color_final: f.color_final, grumos: f.grumos,
+    transicion: f.transicion, purgado: f.purgado, molienda_anterior: f.molienda_anterior,
     notas_esperadas: f.notas_esperadas.trim(), notas: f.notas.trim(), fecha_tueste: f.fecha_tueste,
   };
 }
@@ -953,7 +1004,7 @@ async function renderHistorial() {
     return `<div class="shot" style="animation-delay:${Math.min(i, 12) * 35}ms; --accent:${color(s.perfil)}">
       <span class="num">#${numero.get(s.id)}</span>
       <div class="t"><b>${esc(s.cafe)}</b><span>${esc(s.fecha || "")}${busco}${edad}</span></div>
-      <div class="m"><small>Molienda</small>${fmt(s.molienda, 2)}</div>
+      <div class="m"><small>Molienda</small>${fmt(s.molienda, 2)}${s.transicion&&!s.purgado?` <small>≈${fmt(s.molienda_efectiva,2)} transición</small>`:""}</div>
       <div class="m"><small>Receta</small>${fmt(s.dosis)}→${fmt(s.peso)} g${s.corte_manual ? ` <span class="cut" title="Lo cortaste tú">✂</span>` : ""}</div>
       <div class="m"><small>Tiempo</small>${fmt(s.tiempo, 0)} s</div>
       <div class="m"><small>Ratio</small>1:${s.ratio.toFixed(2)}</div>
@@ -1231,6 +1282,13 @@ function rellenarEquipo(e) {
   $$("#eqModo button").forEach(b => b.classList.toggle("on", b.dataset.v === e.modo_maquina));
   $$("#eqDir button").forEach(b => b.classList.toggle("on", b.dataset.v === String(e.numero_alto_es_grueso)));
   rellenarEquipoParcial();
+  $("#eqGotasMin").value=e.primeras_gotas_min ?? 8;
+  $("#eqGotasMax").value=e.primeras_gotas_max ?? 12;
+  $("#eqPrefMin").value=e.dosis_preferida?.[0] ?? 17;
+  $("#eqPrefMax").value=e.dosis_preferida?.[1] ?? 19;
+  $("#eqHabitual").value=e.dosis_habitual ?? 18;
+  $("#eqAhorro").checked=e.priorizar_ahorro !== false;
+  $("#eqMantener").checked=e.preferir_mantener_molienda !== false;
   $("#eqPaso").value = e.paso_molienda;
   $("#eqMin").value = e.dosis_cesta[0];
   $("#eqMax").value = e.dosis_cesta[1];
@@ -1247,6 +1305,9 @@ async function guardarEquipo(ev) {
   if (!(paso > 0)) mal.push("#eqPaso");
   if (!(dMin > 0)) mal.push("#eqMin");
   if (!(dMax > dMin)) mal.push("#eqMax");
+  if (!(num($("#eqGotasMin").value) < num($("#eqGotasMax").value))) mal.push("#eqGotasMax");
+  if (!(dMin <= num($("#eqPrefMin").value) && num($("#eqPrefMin").value) <= num($("#eqHabitual").value)
+    && num($("#eqHabitual").value) <= num($("#eqPrefMax").value) && num($("#eqPrefMax").value) <= dMax)) mal.push("#eqPrefMax");
   if (mal.length) {
     mal.forEach(s => $(s).classList.add("invalid"));
     err.textContent = "Revisa los valores marcados: deben ser números y la dosis máxima mayor que la mínima.";
@@ -1254,7 +1315,12 @@ async function guardarEquipo(ev) {
     return;
   }
   try {
-    const r = await api("/api/ajustes", { method: "PUT", body: { ...state.equipo, paso_molienda: paso, dosis_cesta: [dMin, dMax] } });
+    const r = await api("/api/ajustes", { method: "PUT", body: { ...state.equipo, paso_molienda: paso, dosis_cesta: [dMin, dMax], primeras_gotas_defecto: (num($("#eqGotasMin").value) + num($("#eqGotasMax").value))/2,
+      primeras_gotas_min: num($("#eqGotasMin").value), primeras_gotas_max: num($("#eqGotasMax").value),
+      dosis_preferida: [num($("#eqPrefMin").value),num($("#eqPrefMax").value)],
+      dosis_habitual: num($("#eqHabitual").value),
+      priorizar_ahorro: $("#eqAhorro").checked,
+      preferir_mantener_molienda: $("#eqMantener").checked } });
     rellenarEquipo(r.equipo);
     state.meta = await api("/api/meta");
     aplicarMeta(); updateLive(); analizar();

@@ -126,6 +126,16 @@
             <button type="button" data-v="true">✂ Lo corté yo</button>
           </div>
         </div>
+        <div class="field" id="flowInputs">
+          <span class="lbl">Cómo salió el café (observaciones)</span>
+          <div class="field-row flow-nums"><div class="field"><label for="primerasGotas">Primeras gotas (s, opcional)</label><input id="primerasGotas" type="number" min="0" max="40" step="1" placeholder="Sin medir"></div></div>
+          <span class="lbl">Chorro</span><div class="chips" id="flowChoice"></div>
+          <span class="lbl">Color al final</span><div class="chips" id="colorChoice"></div>
+          <span class="lbl">Café molido</span><div class="chips" id="grumosChoice"></div>
+          <label class="switch"><input type="checkbox" id="transicion"><span class="track"></span>Primer shot tras cambiar molienda</label>
+          <label class="switch"><input type="checkbox" id="purgado"><span class="track"></span>Purgué el molino tras cambiar</label>
+          <div class="flow-preview"><svg viewBox="0 0 160 140" role="img" aria-label="Representación del flujo de espresso"><rect x="57" y="5" width="46" height="15" rx="5" fill="#82766b"/><rect x="73" y="19" width="14" height="10" rx="2" fill="#82766b"/><g id="flowStream"></g><path d="M45 101h70l-6 30H51z" fill="none" stroke="currentColor" stroke-width="3"/><rect id="flowCup" x="48" y="120" width="64" height="10" fill="#6b3c1e"/></svg><div><b id="flowLevel">Flujo: sin medir</b><p id="flowRate" class="mini">El caudal se calcula desde las primeras gotas.</p></div></div>
+        </div>
         <div class="live">
           <svg class="cup" viewBox="0 0 120 100" aria-hidden="true">
             <defs>
@@ -330,6 +340,18 @@
               <button type="button" data-v="false">No</button>
             </div>
           </div>
+          <div class="field"><span class="lbl">Primeras gotas normales en tu Sage</span>
+            <div class="field-row"><div class="field"><label for="eqGotasMin">Mínimo (s)</label><input id="eqGotasMin" type="number" min="0" max="25" step="1"></div>
+            <div class="field"><label for="eqGotasMax">Máximo (s)</label><input id="eqGotasMax" type="number" min="0" max="25" step="1"></div></div>
+            <p class="mini">Referencia inicial 8–12 s. No es una regla rígida: se combina con el chorro y el caudal.</p></div>
+          <div class="field"><span class="lbl">Cuánto café prefieres utilizar</span>
+            <div class="field-row"><div class="field"><label for="eqPrefMin">Mínimo preferido (g)</label><input id="eqPrefMin" inputmode="decimal"></div>
+            <div class="field"><label for="eqPrefMax">Máximo preferido (g)</label><input id="eqPrefMax" inputmode="decimal"></div>
+            <div class="field"><label for="eqHabitual">Dosis habitual (g)</label><input id="eqHabitual" inputmode="decimal"></div></div>
+            <p class="mini">Las preferencias deben quedar dentro de la capacidad física de la cesta.</p></div>
+          <div class="field"><span class="lbl">Prioridades</span>
+            <label class="switch"><input id="eqAhorro" type="checkbox"><span class="track"></span>Priorizar ahorro de café cuando las alternativas sean comparables</label>
+            <label class="switch"><input id="eqMantener" type="checkbox"><span class="track"></span>Preferir mantener una molienda que ya funciona</label></div>
           <div class="field-row">
             <div class="field">
               <label for="eqPaso">Paso del dial</label>

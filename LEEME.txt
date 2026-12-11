@@ -1,36 +1,10 @@
-ESPRESSO LAB · VERSIÓN MÓVIL 1.6.0
-==================================
+ESPRESSO LAB MÓVIL v1.8.0
+1. En el móvil: Ajustes > Mis datos > Exportar copia.
+2. Descomprime este ZIP y sube el CONTENIDO de espresso-lab-movil a la raíz del repositorio GitHub.
+3. Confirma (Commit changes) y vuelve a abrir la app con conexión.
+4. Comprueba v1.8.0-movil y que se conservan tus shots.
 
-ACTUALIZAR (ya la tienes publicada en GitHub)
----------------------------------------------
-1. Antes, por precaución: en el móvil, Ajustes (rueda) > Mis datos > Exportar copia.
-2. En el PC, abre tu repositorio "espresso-lab" en github.com.
-3. Pulsa "Add file" > "Upload files".
-4. Arrastra TODO el contenido de esta carpeta (los archivos y la carpeta "icons",
-   no la carpeta que los contiene). Los archivos con el mismo nombre se sustituyen.
-5. Pulsa "Commit changes".
-6. En el móvil, abre Espresso Lab con conexión. Arriba debe poner v1.6.0-movil.
-   Si sigue la versión anterior, espera unos minutos, cierra la app del todo y ábrela otra vez.
-
-Tus shots NO se pierden: están en el teléfono, no en GitHub.
-
-NOVEDAD 1.6.0: CORTAR EL SHOT A MANO
-------------------------------------
-- Ajustes > Mi equipo > «¿Puedes cortar el shot antes de que pare?» (activado por defecto).
-- En Receta, «Final del shot»: «Paró sola» o «✂ Lo corté yo».
-- La app puede recomendarte «Córtalo tú a ≈ 36 g (~28 s)», sobre todo si sale aguado y áspero.
-
-PRIMERA INSTALACIÓN (si algún día empiezas de cero)
----------------------------------------------------
-1. github.com > "+" > New repository > nombre: espresso-lab > Public > Create repository.
-2. "uploading an existing file" > arrastra el contenido de esta carpeta > Commit changes.
-3. Settings > Pages > Branch: main y / (root) > Save. Espera 1-2 minutos.
-4. Abre https://TU-USUARIO.github.io/espresso-lab/ en el móvil.
-   iPhone (Safari): Compartir > Añadir a pantalla de inicio.
-   Android (Chrome): menú ⋮ > Instalar aplicación.
-
-TUS DATOS
----------
-- Del PC al móvil: envíate data/shots.csv y en el móvil: Ajustes > Mis datos > Importar CSV.
-- Del móvil al PC: Exportar copia, renómbrala a shots.csv y sustituye data/shots.csv en el PC
-  (con la app de PC cerrada). Ojo: reemplaza los shots del PC por los del móvil.
+Nuevo: intervalo de primeras gotas, capacidad de cesta, rango de dosis preferido,
+dosis habitual, prioridad de ahorro y mantenimiento de molienda validada.
+IMPORTANTE: confirma tu modelo exacto de Sage y tu cesta; 16-19 g es una referencia
+para la cesta doble original Barista Express, no un límite universal de todas las Sage.
