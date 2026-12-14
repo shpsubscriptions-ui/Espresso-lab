@@ -104,3 +104,149 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", enlazar); else enlazar();
 })();
+
+/* =========================================================================
+   v1.11 · Dial-in en 5 pantallas (solo en pantallas estrechas, ≤ 860 px)
+     1 Café · 2 Objetivo (Hoy busco + Receta recomendada) · 3 Receta · 4 Cata
+     5 Análisis (Qué cambiar + Guardar, Diana y Distancia al objetivo)
+   - Arriba, los pasos (se puede tocar cualquiera); abajo, Atrás / Siguiente.
+   - Cada pantalla hace scroll dentro de su marco: arriba y abajo el contenido se difumina.
+   - Si una pantalla tiene varios cuadros, resalta el que estás leyendo y atenúa los demás.
+   - En la pantalla 3, una línea con el análisis en vivo (tócala para ir a Análisis).
+   No cambia ningún dato ni la lógica: solo qué tarjetas se ven.
+   ========================================================================= */
+(() => {
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const NOMBRES = ["Café", "Objetivo", "Receta", "Cata", "Análisis"];
+  const mq = matchMedia("(max-width: 860px)");
+  const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let paso = 1, guardado = false;
+
+  function enlazar() {
+    const grid = $("#view-dial .dial-grid"), nav = $("#wzNav"), pasos = $("#wzSteps");
+    if (!grid || !nav || !pasos) return;
+    const tarjetas = $$("#view-dial .card[data-paso]");
+    try { paso = Math.min(5, Math.max(1, +sessionStorage.getItem("el-paso") || 1)); } catch { /* nada */ }
+
+    const activo = () => document.body.classList.contains("wizard");
+    const enDial = () => $("#view-dial").classList.contains("active");
+
+    /* Alto del marco: de su borde superior hasta la barra inferior */
+    function ajustarAlto() {
+      if (!activo()) { grid.style.removeProperty("--wz-h"); return; }
+      const top = grid.getBoundingClientRect().top + scrollY;
+      const alto = (window.visualViewport ? visualViewport.height : innerHeight) - top - nav.offsetHeight - 6;
+      grid.style.setProperty("--wz-h", Math.max(260, alto) + "px");
+      bordes();
+    }
+    /* Difuminado arriba (si hay contenido por encima) y abajo (si queda contenido por debajo) */
+    function bordes() {
+      grid.classList.toggle("wz-arriba", grid.scrollTop > 4);
+      grid.classList.toggle("wz-abajo", grid.scrollTop + grid.clientHeight < grid.scrollHeight - 4);
+      foco();
+    }
+    /* Cuadro que estás leyendo: el que cruza la línea al 35 % del marco (al final, el último) */
+    function foco() {
+      const vis = tarjetas.filter(c => c.classList.contains("wz-on"));
+      if (vis.length < 2) { vis.forEach(c => c.classList.remove("wz-dim", "wz-foco")); return; }
+      const r = grid.getBoundingClientRect(), linea = r.top + r.height * .35;
+      const alFinal = grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 4 && grid.scrollTop > 4;
+      let elegido = alFinal ? vis[vis.length - 1] : null;
+      if (!elegido) {
+        let mejor = Infinity;
+        for (const c of vis) {
+          const b = c.getBoundingClientRect();
+          const d = linea < b.top ? b.top - linea : linea > b.bottom ? linea - b.bottom : 0;
+          if (d < mejor) { mejor = d; elegido = c; }
+        }
+      }
+      vis.forEach(c => { c.classList.toggle("wz-foco", c === elegido); c.classList.toggle("wz-dim", c !== elegido); });
+    }
+
+    function botones() {
+      $("#wzBack").disabled = paso === 1;
+      const sig = $("#wzNext");
+      sig.textContent = paso < 5 ? `${NOMBRES[paso]} ›` : guardado ? "Nuevo shot ›" : "Guardar shot";
+      sig.classList.toggle("save", paso === 5 && !guardado);
+      $("#wzLive").hidden = paso !== 3;
+      pasos.querySelectorAll("button").forEach(b => {
+        const n = +b.dataset.paso;
+        b.classList.toggle("on", n === paso); b.classList.toggle("hecho", n < paso);
+        if (n === paso) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+      });
+    }
+
+    function ir(n, { animar = true } = {}) {
+      const antes = paso;
+      paso = Math.min(5, Math.max(1, n));
+      if (paso !== 5) guardado = false;
+      try { sessionStorage.setItem("el-paso", paso); } catch { /* nada */ }
+      tarjetas.forEach(c => c.classList.toggle("wz-on", +c.dataset.paso === paso));
+      botones();
+      if (!activo()) return;
+      grid.scrollTop = 0;
+      if (animar && antes !== paso && !reduce()) {
+        grid.classList.remove("wz-in-sig", "wz-in-ant"); void grid.offsetWidth;
+        grid.classList.add(paso > antes ? "wz-in-sig" : "wz-in-ant");
+      }
+      // La Diana se dibuja al tamaño real cuando su pantalla se ve
+      if (paso === 5 && typeof renderTarget === "function") requestAnimationFrame(() => { try { renderTarget(); } catch { /* nada */ } });
+      requestAnimationFrame(ajustarAlto);
+    }
+
+    /* Línea de análisis en vivo (pantalla 3): copia el diagnóstico y «Qué cambiar» del cuadro Análisis */
+    function lineaVivo() {
+      const hay = !$("#heroFull").hidden, badge = $("#wzLiveBadge"), txt = $("#wzLiveTxt");
+      if (!hay) {
+        badge.className = "badge"; badge.textContent = "Análisis";
+        txt.textContent = "Completa molienda, peso seco, tiempo y peso";
+        return;
+      }
+      const d = $("#diagBadge");
+      badge.className = d.className; badge.textContent = d.textContent;
+      txt.textContent = $("#heroAction").textContent.trim();
+    }
+
+    function modo() {
+      const on = mq.matches;
+      document.body.classList.toggle("wizard", on);
+      pasos.hidden = !on; nav.hidden = !on;
+      if (on) ir(paso, { animar: false });
+      else { tarjetas.forEach(c => c.classList.remove("wz-on", "wz-dim", "wz-foco")); grid.style.removeProperty("--wz-h"); }
+      vistas();
+    }
+    /* La barra inferior solo en Dial-in */
+    function vistas() {
+      document.body.classList.toggle("en-dial", enDial());
+      if (activo() && enDial()) requestAnimationFrame(ajustarAlto);
+    }
+
+    pasos.addEventListener("click", e => { const b = e.target.closest("button[data-paso]"); if (b) ir(+b.dataset.paso); });
+    $("#wzBack").addEventListener("click", () => ir(paso - 1));
+    $("#wzNext").addEventListener("click", e => {
+      if (paso < 5) return ir(paso + 1);
+      if (guardado) return ir(2);                     // nuevo shot: volver a Objetivo
+      if (typeof guardar === "function") guardar(e);   // misma función que «Guardar shot»
+    });
+    $("#wzLive").addEventListener("click", () => ir(5));
+    // Aplicar una receta (recomendada o la mejor) o «Usar sugerencia» llevan a la pantalla Receta
+    $("#recoBody").addEventListener("click", e => {
+      if (activo() && e.target.closest("#recoApply, #recoApplyBest")) setTimeout(() => ir(3), 250);
+    });
+    $("#applyBtn").addEventListener("click", () => { if (activo()) setTimeout(() => ir(3), 50); });
+    document.addEventListener("el:guardado", () => { guardado = true; botones(); });
+
+    grid.addEventListener("scroll", bordes, { passive: true });
+    window.addEventListener("resize", () => requestAnimationFrame(ajustarAlto));
+    if (window.visualViewport) visualViewport.addEventListener("resize", () => requestAnimationFrame(ajustarAlto));
+    mq.addEventListener ? mq.addEventListener("change", modo) : mq.addListener(modo);
+    new MutationObserver(vistas).observe($("#view-dial"), { attributes: true, attributeFilter: ["class"] });
+    new MutationObserver(lineaVivo).observe($("#hero"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class"] });
+    // El contenido cambia de alto (receta recomendada, avisos…): recalcular difuminado y foco
+    if (window.ResizeObserver) new ResizeObserver(() => bordes()).observe($("#view-dial .col-in"));
+
+    lineaVivo();
+    modo();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", enlazar); else enlazar();
+})();

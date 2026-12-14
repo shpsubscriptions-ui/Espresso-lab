@@ -291,7 +291,10 @@ function buildControls() {
     });
   });
 
-  $("#recoBody").addEventListener("click", e => { if (e.target.closest("#recoApply")) aplicarReceta(); });
+  $("#recoBody").addEventListener("click", e => {
+    if (e.target.closest("#recoApply")) aplicarReceta("prediccion");
+    else if (e.target.closest("#recoApplyBest")) aplicarReceta("mejor");
+  });
   $("#saveBtn").addEventListener("click", guardar);
   $("#applyBtn").addEventListener("click", usarSugerencia);
 }
@@ -623,9 +626,9 @@ function renderFlow() {
     : "Apunta el tiempo de infusión para calcular el caudal desde la primera gota.";
 }
 
-/* ---------- 4b. Receta recomendada (v1.9) ----------
+/* ---------- 4b. Receta recomendada (v1.9, v1.11) ----------
    Entre «Hoy busco» y «Receta». La calcula el servidor (core/recomendador.py · receta_recomendada):
-   modelo (datos o estimación con el molino calibrado) → mejor shot hasta ahora → sin datos. */
+   v1.11: «prediccion» (centro de la diana de «Hoy busco») arriba y «mejor» (lo mejor real) debajo. */
 const scheduleReco = debounce(cargarReco, 250);
 
 async function cargarReco() {
@@ -641,52 +644,79 @@ async function cargarReco() {
   renderReco();
 }
 
+/* v1.11 · Dos bloques: arriba la PREDICCIÓN para «Hoy busco» (receta para dar en el centro de la
+   diana) y debajo, en pequeño, la MEJOR receta que ha salido hasta ahora. Cada una con su botón.
+   Si son la misma receta se muestra solo una. */
+const CONF_TXT = { alta: "confianza alta", media: "confianza media", baja: "confianza baja", estimacion: "estimación" };
+
+function recoReceta(x, vol) {
+  const humedo = x.corte
+    ? `<div class="nx chg"><small>Cortar a</small><b>≈ ${fmt(x.peso, 0)} g</b></div>`
+    : `<div class="nx"><small>${vol ? "Peso húmedo ≈" : "Peso húmedo"}</small><b>${fmt(x.peso, 0)} g</b></div>`;
+  return `<div class="next reco-items">
+      <div class="nx"><small>Molienda</small><b>${fmt(x.molienda, 2)}</b></div>
+      <div class="nx"><small>Peso seco</small><b>${fmt(x.dosis)} g</b></div>
+      ${humedo}
+      <div class="nx"><small>Ratio</small><b>1:${Number(x.ratio).toFixed(2)}</b></div>
+      <div class="nx"><small>${x.corte ? "Cortar hacia" : "Tiempo"}</small><b>~${fmt(x.tiempo, 0)} s</b></div>
+    </div>`;
+}
+/* Una línea: 10 · 18 g → 34 g · 1:1.89 · ~30 s */
+function recoLinea(x) {
+  return `${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g → ${x.corte ? "✂ " : ""}${fmt(x.peso, 0)} g · 1:${Number(x.ratio).toFixed(2)} · ~${fmt(x.tiempo, 0)} s`;
+}
+
 function renderReco() {
   const r = state.reco, el = $("#recoBody"), f = state.form;
   const busca = f.perfil === "Equilibrado" ? "un shot equilibrado" : minus(f.perfil);
   $("#recoScope").textContent = r && r.ambito === "lote_actual" ? "este lote · " + busca
     : r && r.ambito === "otros_lotes" ? "lotes anteriores · " + busca : busca;
-  if (!r || r.tipo === "sin_datos") {
+  const p = r && r.prediccion, m = r && r.mejor;
+  if (!p && !m) {
     el.innerHTML = `<p class="reco-msg">${esc(r ? r.mensaje : f.cafe.trim()
       ? "Café nuevo: cuando guardes shots aparecerá aquí su receta."
       : "Elige un café para ver su receta recomendada.")}</p>`;
     return;
   }
   const vol = esVolumetrico();
-  const humedo = r.corte
-    ? `<div class="nx chg"><small>Cortar a</small><b>≈ ${fmt(r.peso, 0)} g</b></div>`
-    : `<div class="nx"><small>${vol ? "Peso húmedo ≈" : "Peso húmedo"}</small><b>${fmt(r.peso, 0)} g</b></div>`;
-  const items = `<div class="next reco-items">
-      <div class="nx"><small>Molienda</small><b>${fmt(r.molienda, 2)}</b></div>
-      <div class="nx"><small>Peso seco</small><b>${fmt(r.dosis)} g</b></div>
-      ${humedo}
-      <div class="nx"><small>Ratio</small><b>1:${Number(r.ratio).toFixed(2)}</b></div>
-      <div class="nx"><small>${r.corte ? "Cortar hacia" : "Tiempo"}</small><b>~${fmt(r.tiempo, 0)} s</b></div>
-    </div>`;
-  let badge, sub;
-  if (r.tipo === "modelo" && r.origen === "datos") {
-    badge = `<span class="badge good">Receta del modelo</span><span class="conf ${r.confianza}">confianza ${r.confianza}</span>`;
-    sub = `Con ella notaste ${esc(busca)} y te gustó: ${r.n} ${r.n === 1 ? "shot" : "shots"}, ${fmt(r.gusto, 1)}/5 de media.`;
-  } else if (r.tipo === "modelo") {
-    badge = `<span class="badge est">Estimación del modelo</span><span class="conf baja">confianza baja</span>`;
-    sub = `Aún no hay shots en los que notaras ${esc(busca)}: se estima con tu molino calibrado (${r.n} shots). Pruébala y apunta lo que notes.`;
-  } else {
-    badge = `<span class="badge best-shot">Mejor shot hasta ahora</span>`;
-    sub = `No es una estimación: es tu shot sin defectos con mejor puntuación (${r.gusto}/5${r.fecha ? ", " + esc(r.fecha.slice(0, 10)) : ""})` +
-      `${f.perfil !== "Equilibrado" ? (r.noto_perfil ? `, y en él notaste ${esc(busca)}` : `, aunque en él no notaste ${esc(busca)}`) : ""}.`;
+  let html = "";
+  if (p) {
+    const diana = p.diana === "tuya"
+      ? `Centro de tu diana (${p.buenos} shots buenos)`
+      : `Diana teórica (${p.buenos} de ${DianaCalc.DIANA.MIN_SHOTS} shots buenos para usar la tuya)`;
+    const molino = p.calibrado ? `molino calibrado (${p.n_cal} shots)` : "molino sin calibrar: molienda de tu último shot";
+    html += `<div class="reco-top"><span class="badge good">Recomendación</span>
+        <span class="conf ${p.confianza}">${CONF_TXT[p.confianza] || esc(p.confianza)}</span></div>
+      ${recoReceta(p, vol)}
+      <p class="reco-sub">${diana} · ${molino}.</p>
+      <div class="hero-btns"><button type="button" class="btn primary small" id="recoApply">
+        <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Aplicar recomendación</button></div>`;
   }
-  const lote = r.ambito === "otros_lotes" ? " Del lote actual aún no hay shots: se usan lotes anteriores de este café." : "";
-  el.innerHTML = `<div class="reco-top">${badge}</div>${items}
-    <p class="reco-sub">${sub}${lote}</p>
-    <div class="hero-btns"><button type="button" class="btn primary small" id="recoApply">
-      <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Aplicar settings</button></div>`;
+  if (m) {
+    const nota = f.perfil !== "Equilibrado" && !m.noto_perfil ? ` · sin ${esc(busca)}` : "";
+    const cuando = m.origen === "datos" ? `${fmt(m.gusto, 1)}/5 · ${m.n} ${m.n === 1 ? "shot" : "shots"}`
+      : `${m.gusto}/5${m.fecha ? " · " + esc(m.fecha.slice(0, 10)) : ""}${nota}`;
+    if (p && r.coincide) {
+      html += `<div class="reco-best same"><span>✓ Coincide con tu mejor receta hasta ahora (${cuando}).</span></div>`;
+    } else if (p) {
+      html += `<div class="reco-best"><div class="rb-txt"><small>Mejor hasta ahora · ${cuando}</small>
+          <span>${recoLinea(m)}</span></div>
+        <button type="button" class="btn ghost small" id="recoApplyBest">Aplicar</button></div>`;
+    } else {
+      html += `<div class="reco-top"><span class="badge best-shot">Mejor hasta ahora</span></div>${recoReceta(m, vol)}
+        <p class="reco-sub">${cuando}.</p>
+        <div class="hero-btns"><button type="button" class="btn primary small" id="recoApplyBest">
+          <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Aplicar</button></div>`;
+    }
+  }
+  el.innerHTML = html;
 }
 
-/* Rellena la Parte 3 con la receta: molienda, peso seco, peso húmedo objetivo y el corte si lo hay.
-   No toca el diagnóstico (café molido, chorro, color) ni la cata. */
-function aplicarReceta() {
-  const r = state.reco, f = state.form;
-  if (!r || r.tipo === "sin_datos") return;
+/* Rellena la Parte 3 con la receta elegida («prediccion» o «mejor»): molienda, peso seco, peso
+   húmedo objetivo y el corte si lo hay. No toca el diagnóstico (café molido, chorro, color) ni la cata. */
+function aplicarReceta(cual = "prediccion") {
+  const r = state.reco && state.reco[cual], f = state.form;
+  if (!r || r.molienda === null || r.molienda === undefined) return;
   const nuevos = { molienda: fmt(r.molienda, 2), dosis: fmt(r.dosis, 2), peso: fmt(r.peso, 1) };
   const cambiados = Object.keys(nuevos).filter(k => String(f[k]) !== nuevos[k]);
   Object.assign(f, nuevos);
@@ -694,7 +724,8 @@ function aplicarReceta() {
   syncUI();
   onFormChange("molienda");
   cambiados.forEach(k => { const el = $(`.inst[data-key="${k}"]`); el.classList.remove("changed"); void el.offsetWidth; el.classList.add("changed"); });
-  toast(r.corte ? `Receta aplicada · ${textoCorte(r.peso, r.tiempo)}` : "Receta aplicada: haz el shot y apunta tiempo y cata");
+  const que = cual === "mejor" ? "Mejor receta aplicada" : "Recomendación aplicada";
+  toast(r.corte ? `${que} · ${textoCorte(r.peso, r.tiempo)}` : `${que}: haz el shot y apunta tiempo y cata`);
 }
 
 function shotPayload() {
@@ -845,9 +876,10 @@ function renderMeters() {
 }
 
 /* ---------- 6. Guardar / usar sugerencia ---------- */
-async function guardar() {
+async function guardar(ev) {
   if (!recetaCompleta()) { toast("Faltan molienda, dosis, tiempo o peso", true); return; }
-  const btn = $("#saveBtn");
+  // v1.11: en el móvil también se guarda desde la barra inferior (su botón se desactiva y lanza la crema)
+  const btn = ev && ev.currentTarget instanceof Element ? ev.currentTarget : $("#saveBtn");
   btn.disabled = true;
   try {
     const res = await api("/api/shots", { method: "POST", body: shotPayload() });
@@ -863,6 +895,7 @@ async function guardar() {
     state.past = await api("/api/shots?cafe=" + encodeURIComponent(res.shot.cafe));
     renderTarget();
     scheduleReco();
+    document.dispatchEvent(new CustomEvent("el:guardado", { detail: res }));   // v1.11: lo usa el móvil
   } catch (e) {
     toast(e.message, true);
   } finally {

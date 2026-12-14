@@ -49,7 +49,7 @@
   /* =========================== 1. config =========================== */
   const config = {
     APP_NAME: "Espresso Lab",
-    VERSION: "1.10.4-movil",
+    VERSION: "1.11.0-movil",
     NUMERO_ALTO_ES_GRUESO: true,
     PASO_MOLIENDA: 1,
     MAX_PASOS_POR_CAMBIO: 4,
@@ -798,7 +798,9 @@
   }
   /* v1.9 · Dial-in › «Receta recomendada», como receta_recomendada() de recomendador.py.
      Usa el lote actual (misma fecha de tueste) y, si aún no tiene shots, todos los lotes del café.
-     tipo: "modelo" (origen "datos" o "estimacion"), "mejor_shot" (no es estimación) o "sin_datos". */
+     tipo: "modelo" (origen "datos" o "estimacion"), "mejor_shot" (no es estimación) o "sin_datos".
+     v1.11: además "prediccion" (receta para el centro de la diana de «Hoy busco»), "mejor"
+     (la mejor receta real hasta ahora) y "coincide" (si son la misma). */
   function recetaRecomendada(shots, perfil, cafe, fechaTueste = "") {
     if (!(perfil in config.PERFILES)) throw new ApiError(422, `Perfil desconocido: ${perfil}`);
     const delCafe = shots.filter(s => cafe && s.cafe === cafe);
@@ -807,11 +809,14 @@
     let base, ambito;
     if (lote.length) { base = lote; ambito = "lote_actual"; }
     else { base = delCafe; ambito = fechaTueste && delCafe.length ? "otros_lotes" : "todos_lotes"; }
-    const salida = { perfil, cafe, ambito, n_base: base.length, fecha_tueste: fechaTueste };
+    const salida = { perfil, cafe, ambito, n_base: base.length, fecha_tueste: fechaTueste,
+      prediccion: null, mejor: null, coincide: false };
     if (!base.length) return Object.assign(salida, { tipo: "sin_datos", mensaje: cafe
       ? "Aún no hay shots de este café: guarda el primero y aquí aparecerá tu receta."
       : "Elige un café para ver su receta recomendada." });
     const r = buscar(base, perfil, cafe);
+    const pred = prediccionReceta(base, delCafe, perfil, cafe), mejor = mejorRecetaReal(base, perfil, r);
+    Object.assign(salida, { prediccion: pred, mejor, coincide: coincidenRecetas(pred, mejor) });
     if (r.tipo === "datos") {
       const m = r.recetas[0];
       return Object.assign(salida, { tipo: "modelo", origen: "datos", molienda: m.molienda, dosis: m.dosis,
@@ -823,6 +828,34 @@
       return Object.assign(salida, { tipo: "modelo", origen: "estimacion", molienda: est.molienda, dosis: est.dosis,
         peso: est.peso_esperado, ratio: est.ratio_obj, tiempo: est.t_obj, corte: est.corte, n: cal.n,
         gusto: null, confianza: "baja" });
+    if (mejor) {
+      const o = {};
+      for (const k of ["molienda", "dosis", "peso", "ratio", "tiempo", "corte", "n", "gusto", "fecha", "noto_perfil"]) o[k] = mejor[k];
+      return Object.assign(salida, { tipo: "mejor_shot" }, o, { confianza: null });
+    }
+    return Object.assign(salida, { tipo: "sin_datos", mensaje:
+      `Aún no hay datos suficientes: ningún shot de este café salió sin defectos y con gusto ${config.GUSTO_MINIMO_RECETA} o más.` });
+  }
+  const CONF_DIANA = { "sin datos": "baja", baja: "baja", media: "media", alta: "alta" };
+  /* v1.11 · como _prediccion() de recomendador.py: receta para dar en el centro de la diana */
+  function prediccionReceta(base, delCafe, perfil, cafe) {
+    const teo = objetivos(base[base.length - 1].tueste, perfil);
+    const d = DianaCalc.evolutiva(delCafe, teo, perfil), obj = DianaCalc.objetivoEfectivo(teo, d);
+    const est = estimar(base, obj, perfil, cafe), cal = calibrar(base);
+    const calibrado = !!(cal && Math.abs(cal.b) > 1e-6);
+    const peso = est.peso_esperado, dosis = est.dosis;
+    return { molienda: est.molienda, dosis, peso, ratio: round(peso / dosis, 2), tiempo: round(obj.t_obj, 1),
+      corte: est.corte, diana: obj.personal ? "tuya" : "teorica", buenos: d.buenos, evidencia: d.evidencia,
+      calibrado, n_cal: cal ? cal.n : 0, confianza: calibrado ? CONF_DIANA[d.evidencia] : "estimacion" };
+  }
+  /* v1.11 · como _mejor(): la de ¿Qué buscas? o, si no hay, el mejor shot limpio */
+  function mejorRecetaReal(base, perfil, r) {
+    if (r.tipo === "datos") {
+      const m = r.recetas[0];
+      return { origen: "datos", molienda: m.molienda, dosis: m.dosis, peso: m.peso_medio, ratio: m.ratio_medio,
+        tiempo: m.tiempo_medio, corte: m.corte, n: m.n, gusto: m.gusto_medio, fecha: m.ultima_fecha,
+        noto_perfil: true, confianza: m.confianza };
+    }
     const nota = s => perfil === "Equilibrado" || notasLista(s).includes(perfil);
     // Mejor shot: más gusto, luego si se notó lo buscado y, si empatan, el más reciente
     let mejor = null, clave = null;
@@ -831,11 +864,15 @@
       const k = [s.gusto, nota(s) ? 1 : 0, i];
       if (!clave || k[0] > clave[0] || (k[0] === clave[0] && (k[1] > clave[1] || (k[1] === clave[1] && k[2] > clave[2])))) { mejor = s; clave = k; }
     });
-    if (mejor) return Object.assign(salida, { tipo: "mejor_shot", molienda: mejor.molienda, dosis: mejor.dosis,
-      peso: mejor.peso, ratio: round(ratio(mejor), 2), tiempo: round(mejor.tiempo), corte: mejor.corte_manual,
-      n: 1, gusto: mejor.gusto, confianza: null, fecha: mejor.fecha, noto_perfil: nota(mejor) });
-    return Object.assign(salida, { tipo: "sin_datos", mensaje:
-      `Aún no hay datos suficientes: ningún shot de este café salió sin defectos y con gusto ${config.GUSTO_MINIMO_RECETA} o más.` });
+    if (!mejor) return null;
+    return { origen: "shot", molienda: mejor.molienda, dosis: mejor.dosis, peso: mejor.peso, ratio: round(ratio(mejor), 2),
+      tiempo: round(mejor.tiempo), corte: mejor.corte_manual, n: 1, gusto: mejor.gusto, fecha: mejor.fecha,
+      noto_perfil: nota(mejor), confianza: null };
+  }
+  function coincidenRecetas(p, m) {
+    if (!p || !m || p.molienda === null) return false;
+    return Math.abs(p.molienda - m.molienda) < 1e-6 && Math.abs(p.dosis - m.dosis) < 1e-6
+      && !!p.corte === !!m.corte && Math.abs(p.peso - m.peso) <= 1;
   }
 
   /* =========================== 7. rutas /api =========================== */

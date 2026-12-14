@@ -1,5 +1,12 @@
-ESPRESSO LAB MÓVIL v1.10.4-movil
-Reconstruida desde cero a partir de la web 1.10.4: misma interfaz, mismas pestañas y misma lógica que el PC.
+ESPRESSO LAB MÓVIL v1.11.0-movil
+Misma lógica que el PC 1.11.0. Novedades de esta versión:
+  - Dial-in en 5 pantallas: Café › Objetivo (Hoy busco + Receta recomendada) › Receta › Cata › Análisis.
+    Atrás / Siguiente abajo; toca un paso arriba para saltar. En Receta, una línea con el análisis en vivo.
+    El contenido se difumina arriba y abajo al hacer scroll y se resalta el cuadro que estás leyendo.
+    Guardar shot está en la barra inferior (pantalla Análisis); después, «Nuevo shot» vuelve a Objetivo.
+  - Receta recomendada: la recomendación para «Hoy busco» arriba y la mejor receta hasta ahora debajo.
+  - Diana: leyenda plegable, puntos sin número, sin los cuadros Desplazamiento y Evidencia,
+    y «Reproducir» ya no hace saltar la diana a la esquina.
 Lo único propio del móvil: en Ajustes, «Instalar en el móvil» y «Mis datos» (exportar/importar CSV).
 
 ESTA CARPETA ES LA APP COMPLETA (no es una actualización parcial). Contiene:
@@ -14,13 +21,13 @@ CÓMO PUBLICARLA
    Commit changes.
 4. Espera 1-2 minutos a que GitHub Pages publique (pestaña Actions en verde).
 5. En el móvil, abre la app con conexión, ciérrala del todo y vuelve a abrirla.
-   Debe poner v1.10.4-movil en la cabecera. Tus shots siguen ahí (se guardan en el teléfono).
+   Debe poner v1.11.0-movil en la cabecera. Tus shots siguen ahí (se guardan en el teléfono).
 6. Si aparece el aviso rojo «Archivos de versiones distintas», el teléfono aún tiene algún archivo
    antiguo: espera un par de minutos y vuelve a abrirla. Si sigue: exporta tus datos, borra la app
    de la pantalla de inicio, ábrela de nuevo en Safari/Chrome y vuelve a añadirla. Si hiciera falta,
    importa el CSV (Ajustes > Mis datos > Importar, «Añadir»: no duplica).
 
-POR QUÉ FALLABA LA 1.10.3 EN EL TELÉFONO
+POR QUÉ FALLABA LA 1.10.3 EN EL TELÉFONO (histórico)
 El teléfono mezclaba un index.html antiguo con un app.js nuevo (caché o subida incompleta).
 Con esa mezcla no existe la hoja del detalle del Historial, la lista de cafés no se monta y la
 barra de intensidad no aparece. Ahora cada script lleva «?v=1.10.4», el service worker descarga

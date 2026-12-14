@@ -1,4 +1,4 @@
-/* diana-dibujo.js — Dibujo de la tarjeta Diana (v1.10.1). Necesita diana-calc.js antes.
+/* diana-dibujo.js — Dibujo de la tarjeta Diana (v1.10.1, v1.11). Necesita diana-calc.js antes.
  * Zona rectangular con bordes redondeados (como en la 1.9) y una cruz que marca el objetivo:
  *   - TEÓRICA: rango del tueste, muy tenue; su cruz se mueve según «Hoy busco».
  *   - TU DIANA: la misma zona desplazada hacia tus shots buenos y algo más estrecha.
@@ -26,6 +26,8 @@
     return out;
   }
   const reduce = () => !!(root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // v1.11 · móvil: sin número ni tooltip en los puntos (el cuadro «Último shot» ya lo resume)
+  const compacta = () => typeof document !== "undefined" && document.documentElement?.dataset?.diana === "compacta";
 
   /* Estado de la tarjeta (interruptores, reproducción y posición anterior para animar). */
   function crearUI() {
@@ -64,7 +66,8 @@
     const d = C().evolutiva(visibles, obj, perfil);
     const dFinal = enVivo ? d : C().evolutiva(todos, obj, perfil);
 
-    const estrecho = (el.parentElement?.clientWidth || 640) < 520;
+    // v1.11: si la tarjeta está oculta (pantallas del móvil) su ancho es 0: se usa el de la ventana
+    const estrecho = (el.parentElement?.clientWidth || root.innerWidth || 640) < 520;
     const W = estrecho ? 380 : 640, H = estrecho ? 330 : 380;
     const M = estrecho ? { l: 46, r: 12, t: 30, b: 40 } : { l: 58, r: 22, t: 36, b: 46 };
     el.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -116,8 +119,8 @@
     const gT = svg("g", { class: "dv-teo-x", transform: `translate(${tx} ${ty})` }, el);
     svg("path", { d: `M${zx - tx - 6} 0H${zx + zw - tx + 6}M0 ${zy - ty - 6}V${zy + zh - ty + 6}` }, gT);
     if (animar && ui.prevTeo && gT.animate && (ui.prevTeo.x !== tx || ui.prevTeo.y !== ty))
-      gT.animate([{ transform: `translate(${ui.prevTeo.x - tx}px, ${ui.prevTeo.y - ty}px)` }, { transform: "translate(0px, 0px)" }],
-                 { duration: 700, easing: "cubic-bezier(.3,.9,.3,1)" });
+      gT.animate([{ transform: `translate(${ui.prevTeo.x}px, ${ui.prevTeo.y}px)` }, { transform: `translate(${tx}px, ${ty}px)` }],
+                 { duration: 700, easing: "cubic-bezier(.3,.9,.3,1)" });   // v1.11: posiciones absolutas (ver «Tu diana»)
     ui.prevTeo = { x: tx, y: ty };
 
     // --- Fantasmas: zonas anteriores, cada vez más tenues; la más reciente entra con un fundido
@@ -145,20 +148,25 @@
     text(g, z.x + z.w, z.y - 8, "TU DIANA", { class: "dv-lbl", "text-anchor": "end" });
     const p = ui.prev;
     if (animar && p && g.animate && (Math.abs(p.x - ax) > .01 || Math.abs(p.y - ay) > .01 || Math.abs(p.f - A.factor) > 1e-6))
-      g.animate([{ transform: `translate(${p.x - ax}px, ${p.y - ay}px) scale(${p.f / A.factor})` }, { transform: "translate(0px, 0px) scale(1)" }],
+      // v1.11: la animación CSS sustituye al atributo transform mientras dura, así que los
+      // fotogramas llevan la posición ABSOLUTA; antes eran relativos y la diana saltaba a la esquina.
+      g.animate([{ transform: `translate(${p.x}px, ${p.y}px) scale(${p.f / A.factor})` }, { transform: `translate(${ax}px, ${ay}px) scale(1)` }],
                 { duration: 700, easing: "cubic-bezier(.3,.9,.3,1)" });
     ui.prev = { x: ax, y: ay, f: A.factor, n: d.buenos };
 
     // --- Shots visibles
+    const sinDetalles = compacta();
     visibles.forEach((s, i) => {
       const k = claseShot(s, perfil), last = i === visibles.length - 1, sx = X(s.tiempo), sy = Y(ratio(s));
       if (last && animar) svg("circle", { cx: sx, cy: sy, r: 6, class: "dv-pulse " + k }, el);
       const c = svg("circle", { cx: sx, cy: sy, r: last ? 6 : 5, class: `dv-shot ${k}${s.perfil !== perfil && k !== "bueno" ? " otro" : ""}` }, el);
-      const por = C().motivo(s, perfil);
-      svg("title", {}, c).textContent = `Shot #${i + 1} · 1:${ratio(s).toFixed(2)} · ${fmt(s.tiempo, 0)} s · gusto ${s.gusto}/5 · ` +
-        (por ? `no mueve tu diana: ${por}` : "mueve tu diana");
+      if (!sinDetalles) {
+        const por = C().motivo(s, perfil);
+        svg("title", {}, c).textContent = `Shot #${i + 1} · 1:${ratio(s).toFixed(2)} · ${fmt(s.tiempo, 0)} s · gusto ${s.gusto}/5 · ` +
+          (por ? `no mueve tu diana: ${por}` : "mueve tu diana");
+      }
       if (k === "bueno") text(el, sx + 6, sy - 6, "✓", { class: "check" });   // como en la 1.9: ✓ verde = salió lo que buscabas
-      if (last && !cur) {
+      if (last && !cur && !sinDetalles) {
         const t = `#${i + 1} · 1:${ratio(s).toFixed(2)} · ${fmt(s.tiempo, 0)} s · ${s.gusto}/5`;
         const tip = svg("g", { class: "dv-tip" }, el), w = t.length * 6.4 + 16;
         const qx = sx + w + 14 > W - M.r ? sx - w - 10 : sx + 10, qy = Math.max(M.t - 6, sy - 34);

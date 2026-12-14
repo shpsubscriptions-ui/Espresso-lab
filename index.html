@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-diana="compacta">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,11 +9,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Espresso Lab">
-  <meta name="espresso-version" content="1.10.4">
+  <meta name="espresso-version" content="1.11.0">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=1.10.4">
+  <link rel="stylesheet" href="styles.css?v=1.11.0">
 </head>
 <body>
 <div class="ambient" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="grain"></span></div>
@@ -48,11 +48,19 @@
 <main>
 <!-- =============================== DIAL-IN =============================== -->
 <section id="view-dial" class="view active">
+  <!-- v1.11 (móvil): Dial-in en 5 pantallas -->
+  <nav class="wz-steps" id="wzSteps" aria-label="Pasos" hidden>
+    <button type="button" data-paso="1"><i>1</i><span>Café</span></button>
+    <button type="button" data-paso="2"><i>2</i><span>Objetivo</span></button>
+    <button type="button" data-paso="3"><i>3</i><span>Receta</span></button>
+    <button type="button" data-paso="4"><i>4</i><span>Cata</span></button>
+    <button type="button" data-paso="5"><i>5</i><span>Análisis</span></button>
+  </nav>
   <div class="dial-grid">
 
     <!-- ---------- Columna izquierda: entrada ---------- -->
     <div class="col-in">
-      <article class="card">
+      <article class="card" data-paso="1">
         <header class="card-h"><span class="step">1</span><h2>Café</h2><span class="hint">una vez por paquete</span></header>
         <div class="field">
           <label for="cafe">Nombre</label>
@@ -84,19 +92,19 @@
         </div>
       </article>
 
-      <article class="card">
+      <article class="card" data-paso="2">
         <header class="card-h"><span class="step">2</span><h2>Hoy busco</h2><span class="hint">lo que quieres en este shot</span></header>
         <div class="chips" id="perfil"></div>
         <p class="roaster" id="roasterHint" hidden></p>
       </article>
 
       <!-- v1.9: resumen de la mejor receta para lo que buscas (entre «Hoy busco» y «Receta») -->
-      <article class="card reco" id="recoCard">
+      <article class="card reco" id="recoCard" data-paso="2">
         <header class="card-h"><span class="step star" aria-hidden="true">★</span><h2>Receta recomendada</h2><span class="hint" id="recoScope">para lo que buscas</span></header>
         <div id="recoBody" aria-live="polite"><p class="reco-msg">Elige un café para ver su receta recomendada.</p></div>
       </article>
 
-      <article class="card">
+      <article class="card" data-paso="3">
         <header class="card-h"><span class="step">3</span><h2>Receta</h2>
           <span class="pill mode" id="modeTag" hidden title="La máquina corta sola: solo controlas molienda y peso seco">auto-stop</span>
           <span class="hint" id="grindHint"></span></header>
@@ -202,7 +210,7 @@
         </div>
       </article>
 
-      <article class="card">
+      <article class="card" data-paso="4">
         <header class="card-h"><span class="step">4</span><h2>Cata</h2><span class="hint">lo que de verdad ha salido</span></header>
         <div class="field">
           <span class="lbl">¿Te ha gustado?</span>
@@ -244,7 +252,7 @@
 
     <!-- ---------- Columna derecha: resultado ---------- -->
     <div class="col-out">
-      <article class="card hero" id="hero" aria-live="polite">
+      <article class="card hero" id="hero" aria-live="polite" data-paso="5">
         <div class="hero-empty" id="heroEmpty">
           <div class="pulse-dot"></div>
           <h2>Introduce molienda, dosis, tiempo y peso</h2>
@@ -269,16 +277,13 @@
         </div>
       </article>
 
-      <article class="card">
+      <article class="card" data-paso="5">
         <header class="card-h"><h2>Diana</h2><span class="hint">ratio × tiempo · tu diana se mueve hacia tus mejores shots</span><span class="dv-badge" id="dvBadge">—</span></header>
         <div class="dv-wrap"><div class="dv-grid">
           <div class="chart-wrap"><svg id="target" class="chart" viewBox="0 0 640 380" role="img" aria-label="Gráfico ratio frente a tiempo con la zona teórica y tu diana"></svg></div>
           <aside class="dv-side" aria-live="polite">
             <div class="dv-box mine"><small>Tu diana</small><b id="dvMine">—</b></div>
             <div class="dv-box"><small>Teórica</small><b id="dvTeo">—</b></div>
-            <div class="dv-box"><small>Desplazamiento</small><span id="dvShift">—</span></div>
-            <div class="dv-box dv-evi" id="dvEvi" data-lvl="0"><div class="row"><small>Evidencia</small><span class="lvl" id="dvEviTxt">—</span></div>
-              <div class="bar"><i id="dvEviBar"></i></div><p id="dvEviNote"></p></div>
             <div class="dv-box full"><small>Último shot</small><span id="dvLast">—</span></div>
           </aside>
         </div>
@@ -291,15 +296,17 @@
           </div>
         </div></div>
         <p class="dv-mode" id="dvMode"></p>
+        <details class="legend-wrap"><summary>Leyenda</summary>
         <div class="legend">
           <span><i class="lg dv-teo"></i>teórica (tueste + perfil)</span><span><i class="lg dv-mine"></i>tu diana</span>
           <span><i class="lg dv-ghost"></i>dianas anteriores</span><span><i class="lg dv-good"></i>shot bueno</span>
           <span><i class="lg dv-ok"></i>correcto, no la mueve</span><span><i class="lg dv-bad"></i>con defecto</span>
           <span><i class="lg now"></i>este shot</span><span><i class="lg next"></i>siguiente</span>
         </div>
+        </details>
       </article>
 
-      <article class="card">
+      <article class="card" data-paso="5">
         <header class="card-h"><h2>Distancia al objetivo</h2><span class="hint">0 = objetivo · ±1 = borde del rango</span></header>
         <div class="meters">
           <div class="meter" id="mRatio"></div>
@@ -487,11 +494,19 @@
   </section>
 </div>
 
+<div class="wz-nav" id="wzNav" hidden>
+  <button type="button" class="wz-live" id="wzLive" hidden><span class="badge" id="wzLiveBadge">Análisis</span><span id="wzLiveTxt">—</span><b aria-hidden="true">›</b></button>
+  <div class="wz-btns">
+    <button type="button" class="btn ghost" id="wzBack">‹ Atrás</button>
+    <button type="button" class="btn primary" id="wzNext">Siguiente ›</button>
+  </div>
+</div>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="diana-calc.js?v=1.10.4"></script>
-<script src="diana-dibujo.js?v=1.10.4"></script>
-<script src="datos-locales.js?v=1.10.4"></script>
-<script src="app.js?v=1.10.4"></script>
-<script src="movil.js?v=1.10.4"></script>
+<script src="diana-calc.js?v=1.11.0"></script>
+<script src="diana-dibujo.js?v=1.11.0"></script>
+<script src="datos-locales.js?v=1.11.0"></script>
+<script src="app.js?v=1.11.0"></script>
+<script src="movil.js?v=1.11.0"></script>
 </body>
 </html>

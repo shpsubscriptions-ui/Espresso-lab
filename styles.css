@@ -553,6 +553,13 @@ main { padding: clamp(14px, 2.5vw, 30px) clamp(14px, 3vw, 36px) 60px; max-width:
 .reco-msg { margin: 0; font-size: .88rem; color: var(--muted); line-height: 1.45; }
 .reco .hero-btns { margin-top: 14px; }
 .badge.best-shot { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); border-color: var(--line-2); }
+/* v1.11: «Mejor hasta ahora» debajo de la recomendación, en pequeño */
+.conf.estimacion { color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.reco-best { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
+.reco-best .rb-txt { display: grid; gap: 2px; min-width: 0; flex: 1; font-size: .88rem; }
+.reco-best small { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); font-weight: 650; }
+.reco-best .btn { flex: none; }
+.reco-best.same { font-size: .84rem; color: var(--muted); }
 
 /* Receta: orden nuevo */
 .switches.pre { margin: 0 0 14px; }
@@ -776,3 +783,67 @@ label.btn { cursor: pointer; }
   .stp { width: 38px; height: 38px; }                          /* botones más fáciles de tocar */
   .toasts { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: none; }
 }
+
+/* ---------- v1.11 · Móvil: Dial-in en 5 pantallas (movil.js) ---------- */
+.wz-steps, .wz-nav { display: none; }
+body.wizard .wz-steps { display: flex; gap: 4px; margin: 0 0 10px; }
+.wz-steps button { flex: 1; display: grid; justify-items: center; gap: 3px; padding: 6px 2px; border: 0; border-radius: 12px; background: none; color: var(--faint); font-size: .66rem; letter-spacing: .04em; font-weight: 650; }
+.wz-steps i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: .74rem; border: 1.5px solid var(--line-2); transition: background .3s, border-color .3s, color .3s; }
+.wz-steps button.hecho { color: var(--muted); }
+.wz-steps button.hecho i { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); }
+.wz-steps button.on { color: var(--text); }
+.wz-steps button.on i { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border-color: transparent; color: var(--bg); box-shadow: 0 4px 14px -4px var(--accent); }
+
+/* Una pantalla cada vez; el marco hace scroll por dentro y difumina arriba y abajo */
+body.wizard #view-dial [data-paso]:not(.wz-on) { display: none; }
+body.wizard #view-dial .dial-grid {
+  display: block; height: var(--wz-h, auto); overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: none; padding: 26px 2px 40px; margin: -16px -2px 0;
+  --ft: 0px; --fb: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 var(--ft), #000 calc(100% - var(--fb)), transparent 100%);
+}
+body.wizard #view-dial .dial-grid::-webkit-scrollbar { display: none; }
+body.wizard #view-dial .dial-grid.wz-arriba { --ft: 48px; }
+body.wizard #view-dial .dial-grid.wz-abajo { --fb: 64px; }
+body.wizard #view-dial .col-in, body.wizard #view-dial .col-out { display: grid; gap: 16px; }
+body.wizard.en-dial main { padding-bottom: 0; }
+body.wizard #view-dial .dial-grid.wz-in-sig { animation: wzSig .32s cubic-bezier(.2,.8,.2,1); }
+body.wizard #view-dial .dial-grid.wz-in-ant { animation: wzAnt .32s cubic-bezier(.2,.8,.2,1); }
+@keyframes wzSig { from { opacity: 0; transform: translateX(22px); } }
+@keyframes wzAnt { from { opacity: 0; transform: translateX(-22px); } }
+
+/* Cuadro que estás leyendo: resalta; el resto de la pantalla, atenuado */
+body.wizard #view-dial .card[data-paso] { transition: opacity .35s, border-color .35s, box-shadow .35s; }
+body.wizard #view-dial .card.wz-dim { opacity: .45; }
+body.wizard #view-dial .card.wz-foco { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2)); box-shadow: 0 18px 40px -22px color-mix(in srgb, var(--accent) 55%, transparent); }
+
+/* Barra inferior: línea de análisis (pantalla 3) + Atrás / Siguiente */
+body.wizard.en-dial .wz-nav { display: grid; gap: 8px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  padding: 10px 14px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--bg) 70%, color-mix(in srgb, var(--bg) 0%, transparent)); }
+.wz-btns { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
+.wz-btns .btn { justify-content: center; padding: 14px 12px; }
+.wz-btns .btn:disabled { opacity: .35; }
+.wz-btns .btn.primary.save { box-shadow: 0 8px 24px -8px var(--accent); }
+.wz-live { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 14px; text-align: left;
+  border: 1px solid var(--line-2); background: var(--card-solid); color: var(--text); font-size: .84rem; }
+.wz-live[hidden] { display: none; }
+.wz-live .badge { flex: none; font-size: .68rem; }
+.wz-live span:not(.badge) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.wz-live b { color: var(--accent); font-size: 1.2rem; line-height: 1; }
+body.wizard .toasts { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 76px); }
+
+/* Diana (móvil): leyenda plegada detrás de una flecha */
+.legend-wrap { margin-top: 10px; }
+.legend-wrap summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--muted); font-weight: 600; }
+.legend-wrap summary::-webkit-details-marker { display: none; }
+.legend-wrap summary::before { content: "›"; display: inline-block; font-size: 1.1rem; line-height: 1; transition: transform .2s; }
+.legend-wrap[open] summary::before { transform: rotate(90deg); }
+.legend-wrap .legend { margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  body.wizard #view-dial .dial-grid.wz-in-sig, body.wizard #view-dial .dial-grid.wz-in-ant { animation: none; }
+  body.wizard #view-dial .card[data-paso] { transition: none; }
+}
+body.wizard #saveBtn { display: none; }   /* se guarda desde la barra inferior */
