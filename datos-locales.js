@@ -44,7 +44,7 @@
   /* =========================== 1. config =========================== */
   const config = {
     APP_NAME: "Espresso Lab",
-    VERSION: "1.8.0-movil",
+    VERSION: "1.10.1-movil",
     NUMERO_ALTO_ES_GRUESO: true,
     PASO_MOLIENDA: 1,
     MAX_PASOS_POR_CAMBIO: 4,
@@ -79,7 +79,20 @@
     MAX_SALTO_RATIO: 0.3, AJUSTE_RATIO: 0.2, AJUSTE_DOSIS_G: 0.5,
     MIN_SHOTS_CALIBRACION: 5, GUSTO_MINIMO_RECETA: 3,
     LIMITES: { dosis: [5, 30], peso: [5, 120], tiempo: [5, 90] },
+    // Diana evolutiva (v1.10): igual que DIANA_* de core/config.py del PC.
+    DIANA: {
+      PESO_ANCLA: 3,        // la teórica cuenta como 3 shots buenos (mismo «prior» que ¿Qué buscas?)
+      DECAIMIENTO: 0.85,    // cada shot bueno anterior pesa ×0,85 respecto al siguiente (el último, entero)
+      PESO_GUSTO_5: 1.5,    // un shot con gusto 5 pesa 1,5; con gusto 4, 1
+      LIMITE_CENTRO: 1.5,   // el centro no se aleja más de 1,5 semiejes teóricos en cada eje
+      RADIO_MIN: 0.45,      // la diana nunca baja del 45 % del tamaño de la teórica
+      MIN_SHOTS: 3,         // desde 3 shots buenos, distancia y diagnóstico se miden con tu diana
+      MAX_FANTASMAS: 6,     // dianas anteriores que se dibujan como contornos tenues
+      OPACIDADES: [0.50, 0.32, 0.20, 0.12, 0.07, 0.04], // de la más reciente a la más antigua
+    },
   };
+  // El cálculo está en diana-calc.js (el mismo archivo que el PC); aquí manda la config de arriba.
+  if (window.DianaCalc) Object.assign(window.DianaCalc.DIANA, config.DIANA);
   const CLAVE_SHOTS = "espressoLab.shots", CLAVE_AJUSTES = "espressoLab.ajustes";
 
   const ajustesActuales = () => ({
@@ -341,7 +354,12 @@
     return [opciones[0][0],opciones[0][1],opciones[0][3]];
   }
   function diagnosticar(shot, sPorPaso = null, retencion = null, sPorGramo = null, aguaMaquina = null, historial = []) {
-    const obj = objetivos(shot.tueste, shot.perfil), dist = distancias(shot, obj);
+    // v1.10: desde DIANA.MIN_SHOTS shots buenos de este café y «Hoy busco», el objetivo es tu diana
+    // (mismo ancho que la teórica, centro desplazado). Antes, la teórica. El resto de reglas no cambia.
+    const teo = objetivos(shot.tueste, shot.perfil);
+    const obj = window.DianaCalc ? DianaCalc.objetivoEfectivo(teo, DianaCalc.evolutiva(historial, teo, shot.perfil)) : teo;
+    const dist = distancias(shot, obj);
+    dist.respecto_a = obj.personal ? "tu diana" : "teórica";
     const eR = dist.ratio, eT = dist.tiempo;
     const mol = shot.molienda, dosis = shot.dosis, peso = shot.peso, tiempo = shot.tiempo, r = ratio(shot);
     const vol = config.MODO_MAQUINA === "volumetrico";
@@ -744,7 +762,12 @@
     const k = cal && cal.retencion ? cal.retencion : config.RETENCION_G_POR_G;
     const agua = s.corte_manual ? estimarAgua(cargar(), k) : null;
     const rec = diagnosticar(s, cal ? cal.s_por_paso : null, cal ? cal.retencion : null, cal ? cal.s_por_gramo : null, agua, deCafe(s.cafe));
-    return { flujo:evaluarFlujo(s),shot: shotDict(s), objetivos: objetivos(s.tueste, s.perfil), recomendacion: rec, calibrado: !!(cal && cal.s_por_paso) };
+    return { flujo:evaluarFlujo(s),shot: shotDict(s), objetivos: objetivos(s.tueste, s.perfil), diana: diana(s.cafe, s.tueste, s.perfil), recomendacion: rec, calibrado: !!(cal && cal.s_por_paso) };
+  }
+  /* Diana evolutiva (v1.10) de un café y «Hoy busco», como _diana() de backend/app.py */
+  function diana(cafe, tueste, perfil) {
+    const teo = objetivos(tueste, perfil), d = DianaCalc.evolutiva(cafe ? deCafe(cafe) : [], teo, perfil);
+    return { ...d, opacidades: config.DIANA.OPACIDADES.slice(0, d.fantasmas.length), objetivo_medida: DianaCalc.objetivoEfectivo(teo, d) };
   }
 
   function rutas(metodo, ruta, q, body) {
@@ -754,6 +777,11 @@
       numero_alto_es_grueso: config.NUMERO_ALTO_ES_GRUESO, paso_molienda: config.PASO_MOLIENDA, modo_maquina: config.MODO_MAQUINA,
       puedo_cortar: config.PUEDO_CORTAR, primeras_gotas_defecto: config.PRIMERAS_GOTAS_DEFECTO_S, cafe_fresco_dias: config.CAFE_FRESCO_DIAS, cafe_pasado_dias: config.CAFE_PASADO_DIAS,
     };
+    if (metodo === "GET" && ruta === "/api/diana") {
+      const t = q.get("tueste") || "Medio", p = q.get("perfil") || "Equilibrado";
+      if (!(t in config.TUESTES) || !(p in config.PERFILES)) throw new ApiError(422, "Tueste o perfil desconocido");
+      return diana(nombreCanonico(q.get("cafe") || ""), t, p);
+    }
     if (metodo === "GET" && ruta === "/api/objetivos") {
       const t = q.get("tueste") || "Medio", p = q.get("perfil") || "Equilibrado";
       if (!(t in config.TUESTES) || !(p in config.PERFILES)) throw new ApiError(422, "Tueste o perfil desconocido");
@@ -839,5 +867,5 @@
     },
   };
   /* Para las pruebas automáticas (node) */
-  window.EspressoLabCore = { diagnosticar, calibrar, estimarAgua, buscar, objetivos, desdeFila, nuevoShot, aCSV, leerCSV, config, evaluarFlujo, moliendaEfectiva, elegirAjuste, moliendaValidada };
+  window.EspressoLabCore = { diana, diagnosticar, calibrar, estimarAgua, buscar, objetivos, desdeFila, nuevoShot, aCSV, leerCSV, config, evaluarFlujo, moliendaEfectiva, elegirAjuste, moliendaValidada };
 })();

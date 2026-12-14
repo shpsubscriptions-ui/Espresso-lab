@@ -559,3 +559,79 @@ label.btn { cursor: pointer; }
 @keyframes espresso-drop{0%{transform:translateY(0);opacity:1}100%{transform:translateY(70px);opacity:.1}}
 @keyframes espresso-flow{to{stroke-dashoffset:-16}}
 @media(prefers-reduced-motion:reduce){#flowStream .drop,#flowStream .flowline{animation:none}}
+
+/* =========================================================================
+   v1.10 — Diana evolutiva (tarjeta Diana de Dial-in)
+   Zona redondeada como en la 1.9: la TEÓRICA muy tenue y TU DIANA con el acento.
+   ========================================================================= */
+.dv-wrap { container-type: inline-size; }
+.dv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; align-items: start; }
+.dv-side { display: grid; gap: 10px; }
+.dv-box { padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--card-solid) 55%, transparent); font-size: .86rem; line-height: 1.4; }
+.dv-box small { display: block; font-size: .66rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: 650; margin-bottom: 3px; }
+.dv-box b { font-family: var(--font-d); font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.dv-box.mine b { font-size: 1.24rem; color: var(--accent); letter-spacing: -.01em; }
+.dv-box #dvLast b { color: var(--accent); font-family: var(--font); font-size: inherit; }
+.dv-badge { padding: 4px 11px; border-radius: 99px; font-size: .76rem; font-weight: 650; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.dv-evi .row { display: flex; justify-content: space-between; align-items: baseline; }
+.dv-evi .lvl { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.dv-evi[data-lvl="0"] .lvl { color: var(--muted); background: var(--line); }
+.dv-evi .bar { height: 6px; border-radius: 99px; background: var(--line-2); margin: 8px 0 6px; overflow: hidden; }
+.dv-evi .bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width .7s cubic-bezier(.3,1.1,.5,1); }
+.dv-evi p { margin: 0; font-size: .76rem; color: var(--faint); }
+.dv-play { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin-top: 14px; }
+.dv-play .btn { min-width: 128px; }
+.dv-hist { flex: 1 1 220px; display: grid; gap: 6px; font-size: .82rem; color: var(--muted); }
+.dv-hist b { color: var(--text); }
+.dv-hist input[type=range] { width: 100%; height: 6px; margin: 4px 0; appearance: none; -webkit-appearance: none; border-radius: 99px; cursor: pointer;
+  background: linear-gradient(90deg, var(--accent) var(--p, 0%), var(--line-2) var(--p, 0%)); }
+.dv-hist input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid var(--card-solid); box-shadow: 0 2px 8px -2px rgba(0,0,0,.5); }
+.dv-hist input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 3px solid var(--card-solid); }
+.dv-hist input[type=range]:disabled { opacity: .4; cursor: default; }
+.dv-switches { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: .82rem; }
+.dv-mode { margin: 10px 0 0; font-size: .76rem; color: var(--faint); }
+
+.chart .dv-teo { fill: color-mix(in srgb, var(--faint) 5%, transparent); stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 5 5; opacity: .7; }
+.chart .dv-teo-x path { stroke: var(--faint); stroke-width: 1; opacity: .7; }
+.chart .dv-lbl { fill: var(--accent); font-size: 10.5px; letter-spacing: .12em; font-weight: 700; }
+.chart .dv-lbl-teo { fill: var(--faint); opacity: .9; }
+.chart .dv-zone { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 1.8; vector-effect: non-scaling-stroke; }
+.chart .dv-cross { stroke: var(--accent); stroke-width: 1.2; opacity: .75; vector-effect: non-scaling-stroke; }
+.chart .dv-c { fill: var(--accent); stroke: var(--bg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.chart .dv-ghost { opacity: var(--o); }
+.chart .dv-ghost rect { fill: none; stroke: var(--accent); stroke-width: 1.1; }
+.chart .dv-ghost .dot { fill: var(--accent); }
+.chart .dv-ghost.in { animation: dvFade .7s ease-out both; }
+@keyframes dvFade { from { opacity: 0; } to { opacity: var(--o); } }
+.chart .dv-trail { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 1.5 4.5; stroke-linecap: round; opacity: .85; }
+.chart .dv-stop { fill: var(--accent); opacity: .75; }
+.chart .dv-shot { stroke-width: 1.8; }
+.chart .dv-shot.bueno { fill: var(--accent); stroke: var(--bg); }
+.chart .dv-shot.correcto { fill: var(--bg); stroke: var(--muted); }
+.chart .dv-shot.agrio { fill: var(--sour); stroke: var(--bg); }
+.chart .dv-shot.aspero { fill: var(--harsh); stroke: var(--bg); }
+.chart .dv-shot.otro { opacity: .45; }   /* shots de este café con otro «Hoy busco» */
+.chart .dv-pulse { fill: none; stroke: var(--accent); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: dvPulse 1.6s ease-out 2; opacity: 0; }
+.chart .dv-pulse.agrio { stroke: var(--sour); } .chart .dv-pulse.aspero { stroke: var(--harsh); } .chart .dv-pulse.correcto { stroke: var(--muted); }
+@keyframes dvPulse { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(3); } }
+.chart .dv-tip rect { fill: var(--card-solid); stroke: var(--line-2); }
+.chart .dv-tip text { fill: var(--text); font-size: 11.5px; font-weight: 600; }
+
+.lg.dv-teo { border: 1.5px dashed var(--faint); border-radius: 4px; width: 16px; height: 11px; opacity: .8; }
+.lg.dv-mine { border: 2px solid var(--accent); border-radius: 4px; width: 16px; height: 11px; background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.lg.dv-ghost { border: 1px solid var(--accent); border-radius: 4px; width: 16px; height: 11px; opacity: .4; }
+.lg.dv-good { background: var(--accent); }
+.lg.dv-ok { border: 1.8px solid var(--muted); }
+.lg.dv-bad { background: linear-gradient(90deg, var(--sour) 50%, var(--harsh) 50%); }
+
+@container (max-width: 700px) {
+  .dv-grid { grid-template-columns: 1fr; }
+  .dv-side { grid-template-columns: 1fr 1fr; }
+  .dv-side .full { grid-column: 1 / -1; }
+  .dv-box.mine b { font-size: 1.06rem; }
+  .dv-play .btn { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart .dv-pulse { display: none; }
+  .chart .dv-ghost.in { animation: none; }
+}

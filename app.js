@@ -113,7 +113,7 @@ function diasEntre(desdeISO, hastaISO) {
 
 /* ---------- 2. Estado y constantes ---------- */
 const PERFIL_COLOR = {
-  "Frutal / cítrico": ["#ffa24c", "#e5533d"],
+  "Frutal / cítrico": ["#9fbf8f", "#4f7a5e"],   // v1.10.1: verde salvia suave, igual que el PC
   "Floral / té": ["#c9a2ff", "#7d6bd8"],
   "Equilibrado": ["#e8b86d", "#b86b3a"],
   "Caramelo / nuez": ["#e8a25e", "#a35d2c"],
@@ -642,80 +642,23 @@ function renderHero(animate = false) {
   }
 }
 
+/* ---------- Diana evolutiva (v1.10) ----------
+   Teórica + tu diana, que aprende de tus shots buenos de este café con este «Hoy busco».
+   Cálculo en diana-calc.js (igual que core/diana.py); dibujo, reproducción y panel en diana-dibujo.js. */
+const dianaUI = DianaDibujo.crearUI();
+let dianaClave = "";
+
 function renderTarget() {
-  const el = $("#target");
-  el.innerHTML = "";
-  const W = 640, H = 380, M = { l: 58, r: 22, t: 36, b: 46 };
-  const obj = state.objetivos || state.analysis?.objetivos;
-  const a = state.analysis;
-  if (!obj) return;
-
-  const cur = a ? { t: a.shot.tiempo, r: a.shot.ratio } : null;
-  const nx = a ? { t: a.recomendacion.siguiente.tiempo_objetivo, r: a.recomendacion.siguiente.peso / a.recomendacion.siguiente.dosis } : null;
-  const past = state.past.map(s => ({ t: s.tiempo, r: s.ratio, ok: s.logrado && s.defecto === "Ninguno" && !s.canalizacion }));
-
-  const ts = [obj.t_min, obj.t_max, ...past.map(p => p.t)], rs = [obj.ratio_min, obj.ratio_max, ...past.map(p => p.r)];
-  if (cur) { ts.push(cur.t, nx.t); rs.push(cur.r, nx.r); }
-  const x0 = Math.floor((Math.min(...ts) - 6) / 5) * 5, x1 = Math.ceil((Math.max(...ts) + 6) / 5) * 5;
-  const y0 = Math.max(0, Math.floor((Math.min(...rs) - .4) * 2) / 2), y1 = Math.ceil((Math.max(...rs) + .4) * 2) / 2;
-  const X = v => M.l + (v - x0) / (x1 - x0) * (W - M.l - M.r);
-  const Y = v => H - M.b - (v - y0) / (y1 - y0) * (H - M.t - M.b);
-
-  const defs = svg("defs", {}, el);
-  const rg = svg("radialGradient", { id: "zoneGlow" }, defs);
-  svg("stop", { offset: "0", "stop-color": "var(--accent)", "stop-opacity": ".35" }, rg);
-  svg("stop", { offset: "1", "stop-color": "var(--accent)", "stop-opacity": "0" }, rg);
-  const mk = svg("marker", { id: "ah", viewBox: "0 0 10 10", refX: "8", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" }, defs);
-  svg("path", { d: "M0 0 L10 5 L0 10 z", style: "fill:var(--accent)" }, mk);
-
-  for (const v of niceTicks(x0, x1, 7)) {
-    svg("line", { x1: X(v), x2: X(v), y1: M.t, y2: H - M.b, class: "grid" }, el);
-    svgText(el, X(v), H - M.b + 20, v + " s", { "text-anchor": "middle" });
-  }
-  for (const v of niceTicks(y0, y1, 6)) {
-    svg("line", { x1: M.l, x2: W - M.r, y1: Y(v), y2: Y(v), class: "grid" }, el);
-    svgText(el, M.l - 10, Y(v) + 4, "1:" + fmt(v, 2), { "text-anchor": "end" });
-  }
-  svg("line", { x1: M.l, x2: W - M.r, y1: H - M.b, y2: H - M.b, class: "ax" }, el);
-  svg("line", { x1: M.l, x2: M.l, y1: M.t, y2: H - M.b, class: "ax" }, el);
-  svgText(el, W - M.r, H - 8, "tiempo →", { "text-anchor": "end" });
-  svgText(el, M.l, M.t - 14, "ratio ↑", { "text-anchor": "middle" });
-
-  const zx = X(obj.t_min), zy = Y(obj.ratio_max), zw = X(obj.t_max) - zx, zh = Y(obj.ratio_min) - zy;
-  svg("ellipse", { cx: zx + zw / 2, cy: zy + zh / 2, rx: zw * 1.1, ry: zh * 1.2, class: "zone-glow" }, el);
-  svg("rect", { x: zx, y: zy, width: zw, height: zh, rx: 12, class: "zone" }, el);
-  svgText(el, zx + zw, zy - 8, "zona objetivo", { class: "zone-lbl", "text-anchor": "end" });
-  svg("line", { x1: X(obj.t_obj), x2: X(obj.t_obj), y1: zy - 8, y2: zy + zh + 8, class: "cross" }, el);
-  svg("line", { x1: zx - 8, x2: zx + zw + 8, y1: Y(obj.ratio_obj), y2: Y(obj.ratio_obj), class: "cross" }, el);
-
-  if (past.length) {
-    const pts = past.map(p => `${X(p.t)},${Y(p.r)}`).join(" ");
-    if (past.length > 1) svg("polyline", { points: pts, class: "path" }, el);
-    past.forEach((p, i) => {
-      const c = svg("circle", { cx: X(p.t), cy: Y(p.r), r: 5, class: "past" }, el);
-      svg("title", {}, c).textContent = `Shot ${i + 1}: 1:${p.r.toFixed(2)} · ${fmt(p.t, 0)} s${p.ok ? " · salió lo que buscabas" : ""}`;
-      if (p.ok) svgText(el, X(p.t) + 6, Y(p.r) - 6, "✓", { class: "check" });
-    });
-  }
-
-  if (!cur) {
-    svgText(el, (M.l + W - M.r) / 2, M.t + 26, past.length ? `${past.length} shots anteriores de este café` : "Introduce un shot para verlo en la diana", { "text-anchor": "middle", class: "empty" });
-    return;
-  }
-
-  const cx = X(cur.t), cy = Y(cur.r), nxX = X(nx.t), nxY = Y(nx.r);
-  const dist = Math.hypot(nxX - cx, nxY - cy);
-  if (dist > 14) {
-    const ux = (nxX - cx) / dist, uy = (nxY - cy) / dist;
-    const mxp = (cx + nxX) / 2 - uy * Math.min(40, dist * .25), myp = (cy + nxY) / 2 + ux * Math.min(40, dist * .25);
-    svg("path", { d: `M${cx + ux * 12} ${cy + uy * 12} Q ${mxp} ${myp} ${nxX - ux * 12} ${nxY - uy * 12}`, class: "arrow", "marker-end": "url(#ah)" }, el);
-    svg("circle", { cx: nxX, cy: nxY, r: 8, class: "next-pt" }, el);
-    svgText(el, nxX + 13, nxY - 10, `siguiente · 1:${nx.r.toFixed(2)}`, { class: "lbl-now", style: "fill:var(--accent)" });
-  }
-  svg("circle", { cx, cy, r: 9, class: "now-ring" }, el);
-  svg("circle", { cx, cy, r: 9, class: "now" }, el);
-  const leftSide = cx > W - 170;
-  svgText(el, cx + (leftSide ? -15 : 15), cy + 22, `1:${cur.r.toFixed(2)} · ${fmt(cur.t, 0)} s`, { class: "lbl-now", "text-anchor": leftSide ? "end" : "start" });
+  const a = state.analysis, sig = a?.recomendacion?.siguiente;
+  const clave = `${state.form.cafe}|${state.form.perfil}|${state.past.length}`;
+  if (clave !== dianaClave) { DianaDibujo.parar(dianaUI); dianaUI.hasta = null; dianaClave = clave; }
+  DianaDibujo.dibujar({
+    el: $("#target"), obj: state.objetivos || a?.objetivos, shots: state.past, perfil: state.form.perfil,
+    cafe: state.form.cafe,
+    cur: a ? { t: a.shot.tiempo, r: a.shot.ratio } : null,
+    nx: sig ? { t: sig.tiempo_objetivo, r: sig.peso / sig.dosis } : null,
+    ui: dianaUI,
+  });
 }
 
 function renderMeters() {
@@ -738,9 +681,11 @@ function renderMeters() {
     meter($("#mTiempo"), "Tiempo", 0, "", "", "más rápido", "más lento");
     return;
   }
-  const d = a.recomendacion.distancias, o = a.objetivos, s = a.shot;
-  meter($("#mRatio"), "Ratio", d.ratio, d.estado_ratio, `1:${s.ratio.toFixed(2)} · objetivo 1:${o.ratio_obj} (${o.ratio_min}–${o.ratio_max})`, "más corto", "más largo");
-  meter($("#mTiempo"), "Tiempo", d.tiempo, d.estado_tiempo, `${fmt(s.tiempo, 0)} s · objetivo ${o.t_obj} s (${o.t_min}–${o.t_max})`, "más rápido", "más lento");
+  const d = a.recomendacion.distancias, s = a.shot;
+  // v1.10: desde 3 shots buenos, el objetivo es tu diana (la API lo devuelve en diana.objetivo_medida)
+  const o = a.diana?.objetivo_medida || a.objetivos, tuya = o.personal ? "tu diana " : "objetivo ";
+  meter($("#mRatio"), "Ratio", d.ratio, d.estado_ratio, `1:${s.ratio.toFixed(2)} · ${tuya}1:${fmt(o.ratio_obj, 2)} (${fmt(o.ratio_min, 2)}–${fmt(o.ratio_max, 2)})`, "más corto", "más largo");
+  meter($("#mTiempo"), "Tiempo", d.tiempo, d.estado_tiempo, `${fmt(s.tiempo, 0)} s · ${tuya}${fmt(o.t_obj, 1)} s (${fmt(o.t_min, 1)}–${fmt(o.t_max, 1)})`, "más rápido", "más lento");
 }
 
 /* ---------- 6. Guardar / usar sugerencia ---------- */
@@ -1431,6 +1376,14 @@ async function init() {
   initTheme();
   $$(".tab").forEach(t => t.addEventListener("click", () => showView(t.dataset.view)));
   window.addEventListener("resize", () => { moveInk(); ajustarAlturaDial(); });
+  // v1.10: controles de la Diana (Reproducir, historial, Fantasmas, Estela) y lienzo estrecho en móvil
+  DianaDibujo.conectar(dianaUI, () => state.past.length, renderTarget);
+  let anchoDiana = $("#target")?.parentElement?.clientWidth || 0;
+  window.addEventListener("resize", debounce(() => {
+    const w = $("#target")?.parentElement?.clientWidth || 0;
+    if ((w < 520) !== (anchoDiana < 520)) { dianaUI.prev = null; renderTarget(); }
+    anchoDiana = w;
+  }, 150));
   $$(".col-in, .col-out").forEach(c => c.addEventListener("scroll", marcarFinal, { passive: true }));
   try {
     state.meta = await api("/api/meta");

@@ -228,11 +228,32 @@
       </article>
 
       <article class="card">
-        <header class="card-h"><h2>Diana</h2><span class="hint">ratio × tiempo · zona objetivo según tueste y lo que buscas</span></header>
-        <div class="chart-wrap"><svg id="target" class="chart" viewBox="0 0 640 380" role="img" aria-label="Gráfico ratio frente a tiempo"></svg></div>
+        <header class="card-h"><h2>Diana</h2><span class="hint">ratio × tiempo · tu diana se mueve hacia tus mejores shots</span><span class="dv-badge" id="dvBadge">—</span></header>
+        <div class="dv-wrap"><div class="dv-grid">
+          <div class="chart-wrap"><svg id="target" class="chart" viewBox="0 0 640 380" role="img" aria-label="Gráfico ratio frente a tiempo con la zona teórica y tu diana"></svg></div>
+          <aside class="dv-side" aria-live="polite">
+            <div class="dv-box mine"><small>Tu diana</small><b id="dvMine">—</b></div>
+            <div class="dv-box"><small>Teórica</small><b id="dvTeo">—</b></div>
+            <div class="dv-box"><small>Desplazamiento</small><span id="dvShift">—</span></div>
+            <div class="dv-box dv-evi" id="dvEvi" data-lvl="0"><div class="row"><small>Evidencia</small><span class="lvl" id="dvEviTxt">—</span></div>
+              <div class="bar"><i id="dvEviBar"></i></div><p id="dvEviNote"></p></div>
+            <div class="dv-box full"><small>Último shot</small><span id="dvLast">—</span></div>
+          </aside>
+        </div>
+        <div class="dv-play">
+          <button class="btn primary" id="dvPlay" type="button">Reproducir</button>
+          <div class="dv-hist"><span id="dvHist">Historial</span><input type="range" id="dvSlider" min="0" max="0" step="1" value="0" aria-label="Shots del historial que se muestran"></div>
+          <div class="dv-switches">
+            <label class="switch"><input type="checkbox" id="dvGhosts" checked><span class="track"></span>Fantasmas</label>
+            <label class="switch"><input type="checkbox" id="dvTrail" checked><span class="track"></span>Estela</label>
+          </div>
+        </div></div>
+        <p class="dv-mode" id="dvMode"></p>
         <div class="legend">
-          <span><i class="lg zone"></i>zona objetivo</span><span><i class="lg now"></i>este shot</span>
-          <span><i class="lg next"></i>siguiente</span><span><i class="lg past"></i>shots anteriores de este café</span>
+          <span><i class="lg dv-teo"></i>teórica (tueste + perfil)</span><span><i class="lg dv-mine"></i>tu diana</span>
+          <span><i class="lg dv-ghost"></i>dianas anteriores</span><span><i class="lg dv-good"></i>shot bueno</span>
+          <span><i class="lg dv-ok"></i>correcto, no la mueve</span><span><i class="lg dv-bad"></i>con defecto</span>
+          <span><i class="lg now"></i>este shot</span><span><i class="lg next"></i>siguiente</span>
         </div>
       </article>
 
@@ -405,6 +426,8 @@
 </main>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="diana-calc.js"></script>
+<script src="diana-dibujo.js"></script>
 <script src="datos-locales.js"></script>
 <script src="app.js"></script>
 <script src="movil.js"></script>

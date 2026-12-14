@@ -1,7 +1,7 @@
 /* Espresso Lab móvil — guarda la app en el teléfono para que funcione sin conexión.
    Si cambias algún archivo, sube VERSION para que el teléfono descargue la nueva versión. */
-const VERSION = "espresso-lab-movil-1.8.0";
-const ARCHIVOS = ["./", "index.html", "styles.css", "app.js", "datos-locales.js", "movil.js",
+const VERSION = "espresso-lab-movil-1.10.1";
+const ARCHIVOS = ["./", "index.html", "styles.css", "app.js", "diana-calc.js", "diana-dibujo.js", "datos-locales.js", "movil.js",
   "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
