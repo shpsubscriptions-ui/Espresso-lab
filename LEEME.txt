@@ -1,14 +1,17 @@
-ESPRESSO LAB MÓVIL v1.10.1-movil
+ESPRESSO LAB MÓVIL v1.10.2-movil
 1. En el móvil: Ajustes > Mis datos > Exportar copia.
 2. Descomprime este ZIP y sube el CONTENIDO de espresso-lab-movil a la raíz del repositorio GitHub
    (incluye dos archivos nuevos: diana-calc.js y diana-dibujo.js).
 3. Confirma (Commit changes) y vuelve a abrir la app con conexión.
-4. Comprueba v1.10.1-movil y que se conservan tus shots.
+4. Comprueba v1.10.2-movil y que se conservan tus shots.
 
-Nuevo (igual que la 1.10.1 del PC):
-- Diana evolutiva: la zona teórica (tenue, con una cruz que se mueve según «Hoy busco») y TU DIANA,
-  que se desplaza hacia tus shots buenos de ese café y perfil. Fantasmas, estela y botón Reproducir
-  con la barra de historial.
+Igual que la 1.10.1 del PC (incluye todo lo de la 1.9):
+- Receta recomendada en Dial-in, nuevo orden de Receta (peso seco, tiempo de infusión, extracción),
+  vaso único con el chorro, nueva Cata (Plano / sin nota, Agrio y áspero a la vez, barra de intensidad,
+  cuerpo Equilibrado) y detalle de cada shot en el Historial.
+- Diana evolutiva: zona teórica tenue con una cruz que se mueve según «Hoy busco» y TU DIANA, que se
+  desplaza hacia tus shots buenos. Fantasmas, estela, Reproducir con barra de historial y, en «Último
+  shot», por qué un shot mueve o no tu diana.
 - Desde 3 shots buenos, la distancia al objetivo y el diagnóstico se miden respecto a tu diana.
 - «Frutal / cítrico» en verde salvia suave.
-Aún NO incluye las novedades de la 1.9 del PC (Receta recomendada, nueva Cata, detalle del historial).
+Tus shots antiguos se leen igual (cuerpo «Bien» = Equilibrado).

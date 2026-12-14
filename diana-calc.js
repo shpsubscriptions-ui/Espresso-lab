@@ -36,6 +36,22 @@
     return (s.flujo || "normal") === "normal";
   }
 
+  /* Por qué un shot NO mueve tu diana (null si sí la mueve). Solo para explicarlo en pantalla. */
+  const CHORRO = { gota: "a gotas", fino: "fino", rapido: "rápido", irregular: "irregular" };
+  function motivo(s, perfil) {
+    if (s.perfil !== perfil) return `era para «${s.perfil}»`;
+    const t = tipoDefecto(s);
+    if (t !== "ninguno") return { agrio: "salió agrio", aspero: "salió áspero", plano: "salió plano",
+                                  agrio_aspero: "salió agrio y áspero" }[t];
+    const c = +s.cuerpo || 0;
+    if (c < -1) return "cuerpo aguado";
+    if (c > 1) return "cuerpo muy denso";
+    if ((+s.gusto || 0) < 4) return `gusto ${+s.gusto || 0}/5 (cuenta desde 4)`;
+    if (perfil !== "Equilibrado" && !notas(s).includes(perfil)) return `no marcaste «${perfil}» en «¿Qué notaste?»`;
+    if ((s.flujo || "normal") !== "normal") return `chorro ${CHORRO[s.flujo] || s.flujo}`;
+    return null;
+  }
+
   function calcular(buenos, obj) {
     const hu = (obj.t_max - obj.t_min) / 2, hv = (obj.ratio_max - obj.ratio_min) / 2, n = buenos.length;
     let sw = 0, su = 0, sv = 0;
@@ -74,6 +90,6 @@
       ratio_min: obj.ratio_min + dr, ratio_max: obj.ratio_max + dr, personal: true });
   }
 
-  root.DianaCalc = { DIANA, esBueno, calcular, evolutiva, objetivoEfectivo, evidencia, tipoDefecto };
+  root.DianaCalc = { DIANA, esBueno, motivo, calcular, evolutiva, objetivoEfectivo, evidencia, tipoDefecto };
   if (typeof module !== "undefined" && module.exports) module.exports = root.DianaCalc;
 })(typeof window !== "undefined" ? window : globalThis);

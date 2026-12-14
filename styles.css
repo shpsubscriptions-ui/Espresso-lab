@@ -536,29 +536,155 @@ main { padding: clamp(14px, 2.5vw, 30px) clamp(14px, 3vw, 36px) 60px; max-width:
 .corte-field { margin: 12px 0 0; }
 .cut { font-size: .8rem; color: var(--accent); margin-left: 2px; }
 
-/* ---------- Móvil (Espresso Lab app de teléfono) ---------- */
-.pasos { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); font-size: .9rem; line-height: 1.45; }
-.pasos b { color: var(--text); }
-label.btn { cursor: pointer; }
-@media (max-width: 860px) {
-  .topbar { padding-top: max(14px, env(safe-area-inset-top)); }
-  main { padding-bottom: max(60px, env(safe-area-inset-bottom)); }
-  .field input, .inst-row input { font-size: 16px; }          /* evita el zoom automático del iPhone */
-  .inst-row input { font-size: 1.5rem; }
-  .stp { width: 38px; height: 38px; }                          /* botones más fáciles de tocar */
-  .toasts { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: none; }
-}
+/* =========================================================================
+   v1.9 — Receta recomendada, nuevo orden de Receta y Cata, vaso único con
+   chorro, barra de intensidad y detalle de shots del historial
+   ========================================================================= */
+:root { --flat: #9fb3c8; }
+:root[data-theme="light"] { --flat: #5d7891; }
 
-/* Observaciones del flujo, versión 1.7 */
-#flowInputs{gap:10px;margin-top:14px;border-top:1px solid var(--line);padding-top:14px}
-#flowInputs .chips{gap:5px}#flowInputs .chip{font-size:.77rem;padding:7px 10px}
-.flow-nums{grid-template-columns:1fr!important}.flow-preview{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card)}
-.flow-preview svg{width:110px;max-width:35%;flex-shrink:0}.flow-preview p{margin:5px 0 0}
-#flowStream .drop{animation:espresso-drop 1.6s linear infinite;transform-box:fill-box}
-#flowStream .flowline{stroke-dasharray:12 4;animation:espresso-flow .7s linear infinite}
-@keyframes espresso-drop{0%{transform:translateY(0);opacity:1}100%{transform:translateY(70px);opacity:.1}}
-@keyframes espresso-flow{to{stroke-dashoffset:-16}}
-@media(prefers-reduced-motion:reduce){#flowStream .drop,#flowStream .flowline{animation:none}}
+/* Receta recomendada */
+.step.star { font-size: .8rem; }
+.reco-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.reco-items { margin-top: 12px; }
+.reco-items .nx { min-width: 0; flex: 1 1 84px; padding: 8px 11px; }
+.reco-items .nx b { font-size: 1.05rem; }
+.reco-sub { margin: 10px 0 0; font-size: .84rem; color: var(--muted); line-height: 1.45; }
+.reco-msg { margin: 0; font-size: .88rem; color: var(--muted); line-height: 1.45; }
+.reco .hero-btns { margin-top: 14px; }
+.badge.best-shot { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); border-color: var(--line-2); }
+
+/* Receta: orden nuevo */
+.switches.pre { margin: 0 0 14px; }
+.grind-field { margin: 14px 0 0; }
+.sub-h { display: flex; align-items: center; gap: 10px; margin: 18px 0 12px; font-size: .74rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.sub-h::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+.instruments + .field { margin-top: 14px; }
+.instruments.one { grid-template-columns: 1fr; margin-top: 4px; }
+.instruments.one .inst-row { max-width: 260px; width: 100%; justify-self: center; }
+.inst { align-content: start; }
+.inst-l { display: flex; align-items: center; gap: 6px; }
+.inst-note { font-size: .66rem; color: var(--faint); text-align: center; margin-top: auto; padding-top: 4px; letter-spacing: .04em; }
+.corte-in { display: grid; gap: 5px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line-2); }
+.seg.mini { grid-auto-flow: row; grid-template-columns: 1fr; gap: 3px; padding: 3px; border-radius: 11px; }
+.seg.mini button { padding: 6px 4px; font-size: .76rem; border-radius: 8px; }
+.chips.obs { gap: 5px; }
+.chips.obs .chip { font-size: .78rem; padding: 7px 11px; }
+
+/* Vaso único: ratio, caudal y chorro */
+.live { grid-template-columns: 132px 1fr; }
+.cup { width: 132px; height: 141px; }
+.live-side { display: grid; gap: 10px; min-width: 0; }
+.flow-cap { margin: 0; font-size: .78rem; color: var(--muted); line-height: 1.4; }
+.flow-cap b { color: var(--text); font-weight: 650; }
+#cupStream { transition: opacity .4s; }
+#cupStream.idle { opacity: .4; }
+#cupStream .st-glint { fill: none; stroke: rgba(255, 236, 214, .5); stroke-linecap: round; stroke-dasharray: 5 7; animation: glint .9s linear infinite; }
+#cupStream .drip { animation: drip 1.65s cubic-bezier(.5, 0, .9, .6) infinite; transform-box: fill-box; opacity: 0; }
+#cupSplash .ripple { fill: none; stroke: #e7b47c; stroke-width: .9; opacity: .8; transform-box: fill-box; transform-origin: center; animation: ripple 1.3s ease-out infinite; }
+#cupSplash .ripple.r2 { animation-delay: .65s; }
+@keyframes glint { to { stroke-dashoffset: -12; } }
+@keyframes drip { 0% { transform: translateY(0) scale(.6); opacity: 0; } 12% { opacity: 1; transform: translateY(2px) scale(1); } 100% { transform: translateY(var(--fall, 90px)) scale(1); opacity: .9; } }
+@keyframes ripple { from { transform: scale(.5); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
+
+/* Cata: defectos e intensidad */
+.seg.defect-2 { margin-top: -2px; }
+.seg.defect-2 button { font-size: .8rem; line-height: 1.2; }
+.seg.defect button.on[data-v="plano"] { color: var(--flat); box-shadow: 0 0 0 1px color-mix(in srgb, var(--flat) 55%, transparent); }
+.seg.defect button.on[data-v="agrio_aspero"] { color: var(--bad); box-shadow: 0 0 0 1px color-mix(in srgb, var(--bad) 55%, transparent); }
+.intensity { max-height: none; overflow: visible; }
+.intensity.off { opacity: .45; }
+.int-val { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: .8rem; color: var(--text); }
+.intensity.off .int-val { color: var(--faint); }
+.range-wrap { padding: 2px 9px 0; }
+.range-wrap input[type="range"] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 26px; margin: 0; background: none; cursor: pointer;
+  --p: 0%;
+}
+.range-wrap input[type="range"]:disabled { cursor: not-allowed; }
+.range-wrap input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 99px;
+  background: linear-gradient(90deg, var(--accent) 0 var(--p), var(--line-2) var(--p) 100%);
+}
+.range-wrap input[type="range"]::-moz-range-track { height: 8px; border-radius: 99px; background: var(--line-2); }
+.range-wrap input[type="range"]::-moz-range-progress { height: 8px; border-radius: 99px; background: var(--accent); }
+.range-wrap input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 22px; height: 22px; margin-top: -7px; border-radius: 50%;
+  background: var(--text); border: 4px solid var(--accent); box-shadow: 0 3px 10px rgba(0,0,0,.35);
+}
+.range-wrap input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 4px solid var(--accent); }
+.range-wrap input[type="range"]:disabled::-webkit-slider-thumb { border-color: var(--line-2); background: var(--faint); box-shadow: none; }
+.range-wrap input[type="range"]:disabled::-moz-range-thumb { border-color: var(--line-2); background: var(--faint); }
+.range-ticks { display: grid; grid-template-columns: repeat(4, 1fr); margin: 2px -9px 0; font-size: .72rem; color: var(--faint); }
+.range-ticks span { text-align: center; }
+.range-ticks span:first-child { text-align: left; }
+.range-ticks span:last-child { text-align: right; }
+.range-ticks span.on { color: var(--text); font-weight: 650; }
+.body-scale button { hyphens: manual; line-height: 1.2; min-width: 0; }
+
+/* Historial: filas que se abren y panel de detalle */
+.shot[data-open] { cursor: pointer; }
+.shot[data-open]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tag.flat { color: var(--flat); background: color-mix(in srgb, var(--flat) 15%, transparent); }
+.chart .past.dim { opacity: .22; }
+body.sheet-open { overflow: hidden; }
+.sheet { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; }
+.sheet-bg { position: absolute; inset: 0; background: rgba(8, 5, 3, .55); backdrop-filter: blur(4px); opacity: 0; transition: opacity .22s; }
+.sheet-panel {
+  position: relative; width: min(760px, 100%); max-height: min(88vh, 900px); display: grid; grid-template-rows: auto 1fr;
+  background: var(--card-solid); border: 1px solid var(--line-2); border-radius: 22px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.7);
+  opacity: 0; transform: translateY(14px) scale(.98); transition: opacity .22s, transform .22s cubic-bezier(.2,.8,.2,1);
+}
+.sheet.open .sheet-bg { opacity: 1; }
+.sheet.open .sheet-panel { opacity: 1; transform: none; }
+.sheet-h { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
+.sheet-h h2 { margin: 2px 0 0; font-family: var(--font-d); font-size: 1.15rem; }
+.sheet-h small { font-size: .76rem; color: var(--faint); }
+.sheet-x { margin-left: auto; flex: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line-2); background: none; display: grid; place-items: center; color: var(--muted); }
+.sheet-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.sheet-x:hover { color: var(--text); border-color: var(--accent); }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 6px 20px 22px; }
+.sh-sec { padding: 14px 0; border-bottom: 1px dashed var(--line-2); }
+.sh-sec:last-child { border-bottom: 0; }
+.sh-sec h3 { margin: 0 0 10px; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.sh-sec .next { margin-top: 0; }
+.sh-sec .nx { min-width: 0; flex: 1 1 96px; }
+.sh-line { margin: 10px 0 0; font-size: .86rem; color: var(--muted); line-height: 1.45; }
+.sh-line b { color: var(--text); font-weight: 600; }
+.sh-action { margin: 10px 0 0; font-family: var(--font-d); font-size: 1.08rem; font-weight: 650; line-height: 1.3; }
+.sh-cata { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.sh-cata b { font-family: var(--font-d); }
+.score.big-score i { width: 22px; height: 7px; }
+.sh-cmp { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; align-items: start; }
+.sh-kpis { display: grid; gap: 10px; }
+.sh-kpis .kpi { padding: 14px 16px; }
+.sh-kpis .kpi b { font-size: 1.5rem; }
+.sh-kpis .kpi p { font-size: .8rem; }
+.sh-sec .mini { display: block; margin-top: 8px; }
+
+@media (max-width: 640px) {
+  .sheet { padding: 0; place-items: end stretch; }
+  .sheet-panel { width: 100%; max-height: 92vh; border-radius: 22px 22px 0 0; transform: translateY(40px); }
+  .sheet-h { position: relative; padding-top: 22px; }
+  .sheet-h::before { content: ""; position: absolute; top: 8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 4px; background: var(--line-2); }
+  .sh-cmp { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .card { padding: 18px 16px; }
+  .live { grid-template-columns: 112px 1fr; gap: 10px; }
+  .cup { width: 112px; height: 120px; }
+  .live-stats { gap: 4px; }
+  .big { font-size: 1.12rem; }
+  .body-scale { gap: 4px; }
+  .body-scale button { font-size: .7rem; padding: 8px 2px; }
+  .seg.defect-2 button { font-size: .74rem; padding: 8px 4px; }
+  .stp { width: 28px; height: 28px; }
+  .reco-items .nx { flex-basis: 74px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #cupStream .drip { opacity: 1; transform: translateY(calc(var(--fall, 90px) * .45)); }
+  #cupStream .drip:nth-of-type(n+3) { display: none; }
+}
 
 /* =========================================================================
    v1.10 — Diana evolutiva (tarjeta Diana de Dial-in)
@@ -634,4 +760,19 @@ label.btn { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .chart .dv-pulse { display: none; }
   .chart .dv-ghost.in { animation: none; }
+}
+.dv-box .dv-vivo { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line-2); color: var(--muted); font-size: .8rem; }
+.dv-box .dv-vivo b { color: var(--accent); }
+
+/* ---------- Móvil (Espresso Lab app de teléfono) ---------- */
+.pasos { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+.pasos b { color: var(--text); }
+label.btn { cursor: pointer; }
+@media (max-width: 860px) {
+  .topbar { padding-top: max(14px, env(safe-area-inset-top)); }
+  main { padding-bottom: max(60px, env(safe-area-inset-bottom)); }
+  .field input, .inst-row input { font-size: 16px; }          /* evita el zoom automático del iPhone */
+  .inst-row input { font-size: 1.5rem; }
+  .stp { width: 38px; height: 38px; }                          /* botones más fáciles de tocar */
+  .toasts { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: none; }
 }

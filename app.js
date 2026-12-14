@@ -113,7 +113,7 @@ function diasEntre(desdeISO, hastaISO) {
 
 /* ---------- 2. Estado y constantes ---------- */
 const PERFIL_COLOR = {
-  "Frutal / cítrico": ["#9fbf8f", "#4f7a5e"],   // v1.10.1: verde salvia suave, igual que el PC
+  "Frutal / cítrico": ["#9fbf8f", "#4f7a5e"],   // v1.10.1: verde salvia suave (v1.9: lima #b5d334, demasiado chillón)
   "Floral / té": ["#c9a2ff", "#7d6bd8"],
   "Equilibrado": ["#e8b86d", "#b86b3a"],
   "Caramelo / nuez": ["#e8a25e", "#a35d2c"],
@@ -121,18 +121,36 @@ const PERFIL_COLOR = {
 };
 const color = p => (PERFIL_COLOR[p] || PERFIL_COLOR.Equilibrado)[0];
 const TUESTE_COLOR = { Claro: "#c99a5c", Medio: "#8a5a33", Oscuro: "#3a2216" };
-const DEFAULTS = { molienda: 10, dosis: 18, tiempo: 28, peso: 36 };
-const STEPS = { molienda: 1, dosis: 0.5, tiempo: 1, peso: 1 };
+const DEFAULTS = { molienda: 10, dosis: 18, tiempo: 28, peso: 36, primeras_gotas: 10 };
+const STEPS = { molienda: 1, dosis: 0.5, tiempo: 1, peso: 1, primeras_gotas: 1 };
+const INSTRUMENTOS = ["molienda", "dosis", "primeras_gotas", "tiempo", "peso"];
+const INTENSIDAD_TXT = ["Ninguno", "Leve", "Media", "Fuerte"];
+const CUERPO_TXT = { "-2": "Aguado", "-1": "Ligero", "0": "Equilibrado", "1": "Denso", "2": "Muy denso" };
+const FLUJO_TXT = { gota: "gota a gota", fino: "fino y lento", normal: "normal", rapido: "rápido y grueso", irregular: "irregular / salpica" };
+const COLOR_TXT = { oscuro: "oscuro", marron: "marrón", claro: "claro pronto" };
+const GRUMOS_TXT = { suelto: "suelto", algunos: "algunos grumos", muchos: "muchos grumos" };
+
+/* Defecto tal como se elige en pantalla (igual que core/cata.py · tipo_defecto) */
+function tipoDefecto(s) {
+  if (s.canalizacion) return "agrio_aspero";
+  if (s.defecto === "Agrio") return "agrio";
+  if (s.defecto === "Áspero / astringente") return "aspero";
+  if (s.plano) return "plano";
+  return "ninguno";
+}
+const DEFECTO_TXT = { ninguno: "Sin defectos", agrio: "Agrio", aspero: "Áspero", plano: "Plano / sin nota", agrio_aspero: "Agrio y áspero a la vez" };
+const cuerpoAceptable = c => c >= -1 && c <= 1;
+const esLimpio = s => tipoDefecto(s) === "ninguno" && cuerpoAceptable(s.cuerpo);
 
 const formVacio = () => ({
   cafe: "", origen: "", tueste: "Medio", perfil: "Equilibrado", notas_esperadas: "", fecha_tueste: "",
   molienda: "", dosis: "", tiempo: "", peso: "",
-  defecto: "Ninguno", intensidad: 1, cuerpo: 0, gusto: 3, notas_cata: [],
+  defecto: "Ninguno", intensidad: 0, cuerpo: 0, gusto: 3, notas_cata: [],
   plano: false, canalizacion: false, notas: "", corte_manual: false,
   primeras_gotas: "", flujo: "normal", color_final: "marron", grumos: "algunos",
   transicion: false, purgado: false, molienda_anterior: 0,
 });
-const CATA_VACIA = { tiempo: "", peso: "", defecto: "Ninguno", intensidad: 1, cuerpo: 0, gusto: 3,
+const CATA_VACIA = { tiempo: "", peso: "", defecto: "Ninguno", intensidad: 0, cuerpo: 0, gusto: 3,
                      notas_cata: [], plano: false, canalizacion: false, notas: "",
                      primeras_gotas: "", flujo: "normal", color_final: "marron", grumos: "algunos",
                      transicion: false, purgado: false };
@@ -157,6 +175,9 @@ const state = {
   calCafe: null,
   updFile: null,        // paquete de actualización elegido
   equipo: null,         // ajustes de "Mi equipo" en edición
+  reco: null,           // v1.9: receta recomendada para el café y lo que buscas
+  recoReq: 0,
+  detalle: null,        // v1.9: shot abierto en el historial
 };
 const esVolumetrico = () => state.meta && state.meta.modo_maquina === "volumetrico";
 
@@ -174,7 +195,8 @@ function buildControls() {
   $("#notasCata").classList.add("multi");
   $("#notasCata").innerHTML = m.notas.map(n =>
     `<button type="button" class="chip" data-v="${esc(n)}" style="--c:${color(n)}" aria-pressed="false"><i></i>${esc(n)}</button>`).join("");
-  // Defecto
+  // Defecto: Agrio / Áspero / Ninguno como siempre; debajo, «Plano» y «Agrio y áspero a la vez».
+  // Se elige UNO solo (los cinco botones funcionan como un único selector).
   $("#defecto").innerHTML = m.defectos.map(d =>
     `<button type="button" data-v="${esc(d)}">${esc(d === "Áspero / astringente" ? "Áspero" : d)}</button>`).join("");
   // ¿Te ha gustado? (granos 0-5)
@@ -196,7 +218,6 @@ function buildControls() {
       state.form[{flowChoice:"flujo",colorChoice:"color_final",grumosChoice:"grumos"}[id]]=b.dataset.v;
       syncUI();onFormChange(id);});
   }
-  $("#primerasGotas").addEventListener("input",e=>{state.form.primeras_gotas=e.target.value;onFormChange("primeras_gotas");});
   for(const key of ["transicion","purgado"]){$("#"+key).addEventListener("change",e=>{
     state.form[key]=e.target.checked;if(key==="purgado"&&e.target.checked)state.form.transicion=false;
     syncUI();onFormChange(key);});}
@@ -213,9 +234,23 @@ function buildControls() {
   };
   single("#tueste", "tueste");
   single("#perfil", "perfil");
-  single("#defecto", "defecto");
-  single("#intensidad", "intensidad", Number);
   single("#cuerpo", "cuerpo", Number);
+  const elegirDefecto = e => {
+    const b = e.target.closest("button[data-v]");
+    if (!b) return;
+    setDefecto({ "Ninguno": "ninguno", "Agrio": "agrio", "Áspero / astringente": "aspero" }[b.dataset.v] || b.dataset.v);
+    syncUI();
+    onFormChange("defecto");
+  };
+  $("#defecto").addEventListener("click", elegirDefecto);
+  $("#defecto2").addEventListener("click", elegirDefecto);
+  // Intensidad: barra de 4 posiciones (0 ninguno · 1 leve · 2 media · 3 fuerte)
+  $("#intensidad").addEventListener("input", e => {
+    const f = state.form;
+    f.intensidad = tipoDefecto(f) === "ninguno" ? 0 : clamp(Number(e.target.value), 1, 3);
+    syncUI();
+    onFormChange("intensidad");
+  });
   single("#gusto", "gusto", Number);
   single("#corte", "corte_manual", v => v === "true");
 
@@ -241,8 +276,8 @@ function buildControls() {
   ft.max = hoyISO();
   ft.addEventListener("input", () => { state.form.fecha_tueste = ft.value; actualizarEdad(); onFormChange("fecha_tueste"); });
 
-  // Instrumentos numéricos
-  for (const key of ["molienda", "dosis", "tiempo", "peso"]) {
+  // Instrumentos numéricos (v1.9: también el tiempo de infusión = primeras gotas)
+  for (const key of INSTRUMENTOS) {
     const input = $("#" + key);
     input.addEventListener("input", () => { state.form[key] = input.value; onFormChange(key); });
     input.addEventListener("keydown", e => {
@@ -256,11 +291,7 @@ function buildControls() {
     });
   });
 
-  // Interruptores
-  for (const key of ["plano", "canalizacion"]) {
-    $("#" + key).addEventListener("change", e => { state.form[key] = e.target.checked; onFormChange(key); });
-  }
-
+  $("#recoBody").addEventListener("click", e => { if (e.target.closest("#recoApply")) aplicarReceta(); });
   $("#saveBtn").addEventListener("click", guardar);
   $("#applyBtn").addEventListener("click", usarSugerencia);
 }
@@ -270,8 +301,9 @@ function aplicarMeta() {
   const m = state.meta, vol = esVolumetrico();
   STEPS.molienda = m.paso_molienda || 1;
   $("#grindHint").textContent = m.numero_alto_es_grueso ? "molienda: − más fino · + más grueso" : "molienda: − más grueso · + más fino";
-  $('.inst[data-key="peso"] .inst-l').textContent = vol ? "Peso (resultado)" : "Peso";
+  $('.inst[data-key="peso"] .inst-l').textContent = "Peso húmedo";
   $('.inst[data-key="peso"] .inst-u').textContent = vol ? "g · la máquina para sola" : "g líquido";
+  DEFAULTS.primeras_gotas = m.primeras_gotas_defecto || 10;
   $("#modeTag").hidden = !vol;
   $("#objLbl").textContent = vol ? "ratio objetivo" : "peso objetivo";
   $("#corteField").hidden = !puedeCortar();
@@ -283,7 +315,7 @@ function aplicarMeta() {
 function etiquetaPeso() {
   if (!esVolumetrico()) return;
   const cortado = state.form.corte_manual;
-  $('.inst[data-key="peso"] .inst-l').textContent = cortado ? "Peso (al cortar)" : "Peso (resultado)";
+  $('.inst[data-key="peso"] .inst-l').textContent = "Peso húmedo";
   $('.inst[data-key="peso"] .inst-u').textContent = cortado ? "g · lo cortaste tú" : "g · la máquina para sola";
 }
 
@@ -296,16 +328,27 @@ function stepValue(key, dir) {
   onFormChange(key);
 }
 
+/* Un solo defecto a la vez. Se guarda con los campos de siempre (defecto, plano, canalizacion)
+   para que los CSV antiguos y el móvil sigan siendo compatibles. */
+function setDefecto(tipo) {
+  const f = state.form;
+  f.defecto = tipo === "agrio" ? "Agrio" : tipo === "aspero" ? "Áspero / astringente" : "Ninguno";
+  f.plano = tipo === "plano";
+  f.canalizacion = tipo === "agrio_aspero";
+  f.intensidad = tipo === "ninguno" ? 0 : clamp(Number(f.intensidad) || 1, 1, 3);
+}
+
 function syncUI() {
   const f = state.form;
   const mark = (sel, val) => $$(sel + " button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === String(val)));
   mark("#tueste", f.tueste);
   mark("#perfil", f.perfil);
-  mark("#defecto", f.defecto);
+  const tipo = tipoDefecto(f);
+  mark("#defecto", { ninguno: "Ninguno", agrio: "Agrio", aspero: "Áspero / astringente" }[tipo] || "-");
+  mark("#defecto2", tipo);
   mark("#cuerpo", f.cuerpo);
   for(const [id,key] of [["flowChoice","flujo"],["colorChoice","color_final"],["grumosChoice","grumos"]])
     $$("#"+id+" button").forEach(b=>b.classList.toggle("on",b.dataset.v===f[key]));
-  $("#primerasGotas").value=f.primeras_gotas;
   $("#transicion").checked=f.transicion;$("#purgado").checked=f.purgado;
   renderFlow();
   mark("#corte", f.corte_manual);
@@ -319,18 +362,22 @@ function syncUI() {
     if (b.dataset.v === f.perfil && !ya) b.insertAdjacentHTML("beforeend", '<span class="goal">buscas</span>');
     if (b.dataset.v !== f.perfil && ya) ya.remove();
   });
-  $$("#intensidad button").forEach(b => {
-    const v = Number(b.dataset.v);
-    b.classList.toggle("on", v === f.intensidad);
-    b.classList.toggle("lit", v < f.intensidad);
-  });
+  // Intensidad: sin defecto, la barra queda a la izquierda y bloqueada
+  const sinDef = tipo === "ninguno";
+  if (sinDef) f.intensidad = 0;
+  const rng = $("#intensidad");
+  rng.disabled = sinDef;
+  rng.value = f.intensidad;
+  rng.style.setProperty("--p", (f.intensidad / 3 * 100) + "%");
+  rng.setAttribute("aria-valuetext", INTENSIDAD_TXT[f.intensidad]);
+  $("#intensidadTxt").textContent = INTENSIDAD_TXT[f.intensidad];
+  $$("#intensityField .range-ticks span").forEach((s, i) => s.classList.toggle("on", i === f.intensidad));
+  $("#intensityField").classList.toggle("off", sinDef);
   $$("#gusto button").forEach(b => b.classList.toggle("on", Number(b.dataset.v) <= f.gusto && Number(b.dataset.v) > 0 || (f.gusto === 0 && b.dataset.v === "0")));
-  $("#intensityField").classList.toggle("off", f.defecto === "Ninguno");
-  for (const k of ["molienda", "dosis", "tiempo", "peso"]) if ($("#" + k).value !== String(f[k])) $("#" + k).value = f[k];
+  for (const k of INSTRUMENTOS) if ($("#" + k).value !== String(f[k])) $("#" + k).value = f[k];
   $("#cafe").value = f.cafe; $("#origen").value = f.origen;
   $("#notasEsp").value = f.notas_esperadas; $("#notas").value = f.notas;
   $("#fechaTueste").value = f.fecha_tueste;
-  $("#plano").checked = f.plano; $("#canalizacion").checked = f.canalizacion;
   actualizarEdad();
   pintarTostador();
   setAccent(f.perfil);
@@ -379,6 +426,7 @@ async function onFormChange(key) {
     $("#transicion").checked=state.form.transicion;
   }
   renderFlow();
+  if (key === "cafe" || key === "perfil" || key === "fecha_tueste") scheduleReco();
   if (key === "tueste" || key === "perfil") await refreshObjetivos();
   if (key === "cafe") reloadPast();
   updateLive();
@@ -456,6 +504,7 @@ function elegirCafe(c, avisar = true) {
   renderCafeList(false);
   actualizarBadge();
   reloadPast();
+  scheduleReco();
   refreshObjetivos().then(() => { updateLive(); scheduleAnalyze(); });
   if (avisar) toast(recetaVacia
     ? `«${c.nombre}» cargado · último shot: molienda ${f.molienda}, ${f.dosis} g`
@@ -503,44 +552,149 @@ function bindCafeAutocomplete() {
   });
 }
 
-/* ---------- 4. Vista previa en vivo ---------- */
+/* ---------- 4. Vista previa en vivo (vaso + chorro) ---------- */
 function updateLive() {
   const f = state.form;
-  const d = num(f.dosis), p = num(f.peso), t = num(f.tiempo);
+  const d = num(f.dosis), p = num(f.peso), t = num(f.tiempo), t0 = num(f.primeras_gotas);
   const ratio = d > 0 && p > 0 ? p / d : NaN;
-  const caudal = t > 0 && p > 0 ? p / t : NaN;
+  // Caudal: desde las primeras gotas si se midió el tiempo de infusión; si no, como en la v1.6
+  const desdeGotas = Number.isFinite(t0) && t0 > 0 && t > t0;
+  const caudal = p > 0 && t > 0 ? p / (desdeGotas ? t - t0 : t) : NaN;
   const obj = state.objetivos;
   const pesoObj = d > 0 && obj ? d * obj.ratio_obj : NaN;
 
   $("#ratioOut").textContent = Number.isFinite(ratio) ? "1:" + ratio.toFixed(2) : "—";
   $("#caudalOut").textContent = Number.isFinite(caudal) ? caudal.toFixed(2) : "—";
+  $("#caudalLbl").textContent = desdeGotas ? "g/s desde 1.ª gota" : "g/s caudal";
   if (esVolumetrico()) $("#objOut").textContent = obj ? "1:" + obj.ratio_obj : "—";   // el peso no se elige
   else $("#objOut").textContent = Number.isFinite(pesoObj) ? fmt(pesoObj) + " g" : "—";
 
-  // Taza: el nivel objetivo es la línea; el líquido sube según peso / objetivo
-  const top = 24, bottom = 84, targetY = 40;
+  // Vaso: el nivel objetivo es la línea; el líquido sube según peso / objetivo
+  const top = 68, bottom = 128, targetY = 84;
   const frac = Number.isFinite(pesoObj) && p > 0 ? p / pesoObj : 0;
   const y = clamp(bottom - frac * (bottom - targetY), top - 4, bottom + 2);
+  state.cupY = p > 0 ? y : null;
   $("#cupFill").setAttribute("y", y);
   $("#cupTarget").setAttribute("y1", targetY); $("#cupTarget").setAttribute("y2", targetY);
-  $("#cupWave").setAttribute("d", p > 0 ? `M10 ${y} q 12 -4 24 0 t 24 0 t 24 0 t 24 0 v 4 h -96z` : "");
+  $("#cupWave").setAttribute("d", p > 0 ? `M20 ${y} q 12 -4 24 0 t 24 0 t 24 0 t 24 0 v 4 h -96z` : "");
+  renderFlow();
 }
 
 /* ---------- 5. Análisis ---------- */
+/* Chorro dentro del vaso (v1.9): una sola imagen. Representa lo que TÚ observaste
+   (tipo de chorro y color final); no mide el flujo. */
+const COLOR_CHORRO = { oscuro: ["#46220e", "#5f3016"], marron: ["#4a2611", "#8a5228"], claro: ["#8a5a2e", "#d2a46c"] };
 function renderFlow() {
-  const f=state.form, g=$("#flowStream");if(!g)return;
-  const colores={oscuro:"#2a160c",marron:"#6b3c1e",claro:"#c59a67"}, col=colores[f.color_final];
-  const shapes={gota:Array.from({length:3},(_,i)=>`<circle class="drop" cx="80" cy="${34+i*12}" r="3.3" fill="${col}" style="animation-delay:${i*.5}s"/>`).join(""),
-    fino:`<path class="flowline" d="M80 30V105" stroke="${col}" stroke-width="2" fill="none"/>`,
-    normal:`<path class="flowline" d="M80 30V105" stroke="${col}" stroke-width="5" fill="none"/>`,
-    rapido:`<path class="flowline" d="M80 30V105" stroke="${col}" stroke-width="12" fill="none"/>`,
-    irregular:`<path class="flowline" d="M78 30L68 103M83 30L95 103" stroke="${col}" stroke-width="3" fill="none"/>`};
-  g.innerHTML=shapes[f.flujo]||shapes.normal;$("#flowCup").setAttribute("fill",col);
-  const t=num(f.tiempo),p=num(f.peso),t0=num(f.primeras_gotas);
-  const start=Number.isFinite(t0)&&t0>0?t0:(state.meta?.primeras_gotas_defecto||7);
-  const caudal=t>start&&p>0?p/(t-start):null;
-  $("#flowRate").textContent=caudal!==null?`Caudal aproximado: ${fmt(caudal,2)} g/s` : "El caudal se calcula desde las primeras gotas.";
-  $("#flowLevel").textContent="Chorro: "+({gota:"gota a gota",fino:"fino y lento",normal:"normal",rapido:"rápido",irregular:"irregular"}[f.flujo]||"normal");
+  const f = state.form, g = $("#cupStream"), sp = $("#cupSplash");
+  if (!g) return;
+  const [c1, c2] = COLOR_CHORRO[f.color_final] || COLOR_CHORRO.marron;
+  $("#streamTop").setAttribute("stop-color", c1);
+  $("#streamBot").setAttribute("stop-color", c2);
+  const x = 65, y0 = 23.5, yEnd = (state.cupY ?? 126) + 1, fall = yEnd - y0;
+  // forma ahusada: ancho arriba (a) y abajo (b), con un leve desvío lateral (dx)
+  const cono = (a, b, dx = 0, cls = "") => {
+    const cx = x + dx / 2;
+    return `<path class="st ${cls}" d="M${x - a / 2} ${y0} C ${x - a / 2} ${y0 + fall * .45}, ${cx + dx / 2 - b / 2} ${yEnd - fall * .3}, ${x + dx - b / 2} ${yEnd}
+      L ${x + dx + b / 2} ${yEnd} C ${cx + dx / 2 + b / 2} ${yEnd - fall * .3}, ${x + a / 2} ${y0 + fall * .45}, ${x + a / 2} ${y0} Z" fill="url(#streamG)"/>`;
+  };
+  const brillo = (w, dx = 0) => `<path class="st-glint" d="M${x - w * .18} ${y0 + 2} Q ${x - w * .18 + dx * .4} ${y0 + fall * .6} ${x + dx - w * .12} ${yEnd - 2}" stroke-width="${Math.max(.6, w * .16)}"/>`;
+  const gotas = [0, 1, 2].map(i => `<ellipse class="drip" cx="${x}" cy="${y0 + 2}" rx="2.1" ry="2.8" fill="${c2}" style="--fall:${fall - 2}px;animation-delay:${i * .55}s"/>`).join("");
+  const formas = {
+    gota: `<ellipse cx="${x}" cy="${y0 + 1.6}" rx="1.9" ry="2.4" fill="${c1}"/>` + gotas,
+    fino: cono(2.2, 1.3) + brillo(2.2),
+    normal: cono(4.6, 3.2) + brillo(4.6),
+    rapido: cono(8.6, 7) + brillo(8.6),
+    irregular: cono(3.6, 2.4, -7) + cono(2.2, 1.6, 8, "thin") + brillo(3.6, -7) +
+      `<circle cx="${x + 13}" cy="${y0 + fall * .55}" r="1.3" fill="${c2}"/><circle cx="${x - 14}" cy="${y0 + fall * .72}" r="1.1" fill="${c2}"/><circle cx="${x + 17}" cy="${y0 + fall * .8}" r=".9" fill="${c2}"/>`,
+  };
+  g.innerHTML = formas[f.flujo] || formas.normal;
+  g.classList.toggle("idle", state.cupY == null);
+  // ondas donde el chorro toca el café
+  const anchoOnda = { gota: 3, fino: 4, normal: 6, rapido: 10, irregular: 8 }[f.flujo] || 6;
+  sp.innerHTML = state.cupY == null ? "" :
+    `<ellipse class="ripple" cx="${f.flujo === "irregular" ? x - 3 : x}" cy="${state.cupY + 1}" rx="${anchoOnda}" ry="1.4"/>` +
+    `<ellipse class="ripple r2" cx="${f.flujo === "irregular" ? x - 3 : x}" cy="${state.cupY + 1}" rx="${anchoOnda}" ry="1.4"/>`;
+
+  const t = num(f.tiempo), t0 = num(f.primeras_gotas);
+  const medido = Number.isFinite(t0) && t0 > 0;
+  $("#flowLevel").textContent = "Chorro " + (FLUJO_TXT[f.flujo] || "normal") + " · " + (COLOR_TXT[f.color_final] || "marrón");
+  $("#flowRate").textContent = medido && t > t0
+    ? `Infusión ${fmt(t0, 0)} s · extracción ${fmt(t - t0, 0)} s desde la primera gota.`
+    : "Apunta el tiempo de infusión para calcular el caudal desde la primera gota.";
+}
+
+/* ---------- 4b. Receta recomendada (v1.9) ----------
+   Entre «Hoy busco» y «Receta». La calcula el servidor (core/recomendador.py · receta_recomendada):
+   modelo (datos o estimación con el molino calibrado) → mejor shot hasta ahora → sin datos. */
+const scheduleReco = debounce(cargarReco, 250);
+
+async function cargarReco() {
+  const f = state.form, id = ++state.recoReq;
+  const q = new URLSearchParams({ perfil: f.perfil });
+  const cafe = cafeExacto(f.cafe);
+  if (cafe) q.set("cafe", cafe.nombre);
+  if (f.fecha_tueste) q.set("fecha_tueste", f.fecha_tueste);
+  let r = null;
+  try { r = cafe ? await api("/api/receta_recomendada?" + q) : null; } catch { r = null; }
+  if (id !== state.recoReq) return;
+  state.reco = r;
+  renderReco();
+}
+
+function renderReco() {
+  const r = state.reco, el = $("#recoBody"), f = state.form;
+  const busca = f.perfil === "Equilibrado" ? "un shot equilibrado" : minus(f.perfil);
+  $("#recoScope").textContent = r && r.ambito === "lote_actual" ? "este lote · " + busca
+    : r && r.ambito === "otros_lotes" ? "lotes anteriores · " + busca : busca;
+  if (!r || r.tipo === "sin_datos") {
+    el.innerHTML = `<p class="reco-msg">${esc(r ? r.mensaje : f.cafe.trim()
+      ? "Café nuevo: cuando guardes shots aparecerá aquí su receta."
+      : "Elige un café para ver su receta recomendada.")}</p>`;
+    return;
+  }
+  const vol = esVolumetrico();
+  const humedo = r.corte
+    ? `<div class="nx chg"><small>Cortar a</small><b>≈ ${fmt(r.peso, 0)} g</b></div>`
+    : `<div class="nx"><small>${vol ? "Peso húmedo ≈" : "Peso húmedo"}</small><b>${fmt(r.peso, 0)} g</b></div>`;
+  const items = `<div class="next reco-items">
+      <div class="nx"><small>Molienda</small><b>${fmt(r.molienda, 2)}</b></div>
+      <div class="nx"><small>Peso seco</small><b>${fmt(r.dosis)} g</b></div>
+      ${humedo}
+      <div class="nx"><small>Ratio</small><b>1:${Number(r.ratio).toFixed(2)}</b></div>
+      <div class="nx"><small>${r.corte ? "Cortar hacia" : "Tiempo"}</small><b>~${fmt(r.tiempo, 0)} s</b></div>
+    </div>`;
+  let badge, sub;
+  if (r.tipo === "modelo" && r.origen === "datos") {
+    badge = `<span class="badge good">Receta del modelo</span><span class="conf ${r.confianza}">confianza ${r.confianza}</span>`;
+    sub = `Con ella notaste ${esc(busca)} y te gustó: ${r.n} ${r.n === 1 ? "shot" : "shots"}, ${fmt(r.gusto, 1)}/5 de media.`;
+  } else if (r.tipo === "modelo") {
+    badge = `<span class="badge est">Estimación del modelo</span><span class="conf baja">confianza baja</span>`;
+    sub = `Aún no hay shots en los que notaras ${esc(busca)}: se estima con tu molino calibrado (${r.n} shots). Pruébala y apunta lo que notes.`;
+  } else {
+    badge = `<span class="badge best-shot">Mejor shot hasta ahora</span>`;
+    sub = `No es una estimación: es tu shot sin defectos con mejor puntuación (${r.gusto}/5${r.fecha ? ", " + esc(r.fecha.slice(0, 10)) : ""})` +
+      `${f.perfil !== "Equilibrado" ? (r.noto_perfil ? `, y en él notaste ${esc(busca)}` : `, aunque en él no notaste ${esc(busca)}`) : ""}.`;
+  }
+  const lote = r.ambito === "otros_lotes" ? " Del lote actual aún no hay shots: se usan lotes anteriores de este café." : "";
+  el.innerHTML = `<div class="reco-top">${badge}</div>${items}
+    <p class="reco-sub">${sub}${lote}</p>
+    <div class="hero-btns"><button type="button" class="btn primary small" id="recoApply">
+      <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Aplicar settings</button></div>`;
+}
+
+/* Rellena la Parte 3 con la receta: molienda, peso seco, peso húmedo objetivo y el corte si lo hay.
+   No toca el diagnóstico (café molido, chorro, color) ni la cata. */
+function aplicarReceta() {
+  const r = state.reco, f = state.form;
+  if (!r || r.tipo === "sin_datos") return;
+  const nuevos = { molienda: fmt(r.molienda, 2), dosis: fmt(r.dosis, 2), peso: fmt(r.peso, 1) };
+  const cambiados = Object.keys(nuevos).filter(k => String(f[k]) !== nuevos[k]);
+  Object.assign(f, nuevos);
+  f.corte_manual = puedeCortar() && !!r.corte;
+  syncUI();
+  onFormChange("molienda");
+  cambiados.forEach(k => { const el = $(`.inst[data-key="${k}"]`); el.classList.remove("changed"); void el.offsetWidth; el.classList.add("changed"); });
+  toast(r.corte ? `Receta aplicada · ${textoCorte(r.peso, r.tiempo)}` : "Receta aplicada: haz el shot y apunta tiempo y cata");
 }
 
 function shotPayload() {
@@ -628,7 +782,7 @@ function renderHero(animate = false) {
     pesoItem = `<div class="nx chg"><small>Final</small><b>que pare sola ≈ ${fmt(n.peso, 0)} g</b></div>`;
   } else pesoItem = `<div class="nx pred"><small>Peso esperado</small><b>≈ ${fmt(n.peso, 0)} g</b></div>`;
   $("#nextRecipe").innerHTML =
-    item("Molienda", n.molienda, "", s.molienda, 2) + item("Dosis", n.dosis, " g", s.dosis) +
+    item("Molienda", n.molienda, "", s.molienda, 2) + item("Peso seco", n.dosis, " g", s.dosis) +
     pesoItem +
     `<div class="nx"><small>${n.corte ? "Cortar hacia" : "Tiempo aprox."}</small><b>~${fmt(n.tiempo_objetivo, 0)} s</b></div>` +
     `<div class="nx"><small>Ratio</small><b>1:${(n.peso / n.dosis).toFixed(2)}</b></div>`;
@@ -657,6 +811,8 @@ function renderTarget() {
     cafe: state.form.cafe,
     cur: a ? { t: a.shot.tiempo, r: a.shot.ratio } : null,
     nx: sig ? { t: sig.tiempo_objetivo, r: sig.peso / sig.dosis } : null,
+    // shot que estás introduciendo: el panel dice si, al guardarlo, moverá tu diana
+    curShot: a ? { ...state.form, tiempo: a.shot.tiempo, dosis: a.shot.dosis, peso: a.shot.peso } : null,
     ui: dianaUI,
   });
 }
@@ -706,6 +862,7 @@ async function guardar() {
     $("#cafe").value = res.shot.cafe; actualizarBadge();
     state.past = await api("/api/shots?cafe=" + encodeURIComponent(res.shot.cafe));
     renderTarget();
+    scheduleReco();
   } catch (e) {
     toast(e.message, true);
   } finally {
@@ -775,6 +932,7 @@ function cargarEnDial({ cafe, molienda, dosis, objetivo, msg, corte = false }) {
   actualizarBadge();
   showView("dial");
   refreshObjetivos().then(() => { updateLive(); renderHero(); renderMeters(); reloadPast(); });
+  scheduleReco();
 }
 
 /* ---------- 7. ¿Qué buscas? ---------- */
@@ -914,7 +1072,7 @@ async function renderHistorial() {
   if (state.histFilter && !cafes.some(c => c.nombre === state.histFilter)) state.histFilter = null;
   const shots = state.histFilter ? all.filter(s => s.cafe === state.histFilter) : all;
 
-  const limpio = s => s.defecto === "Ninguno" && !s.canalizacion;
+  const limpio = esLimpio;
   const sinDef = shots.filter(limpio).length;
   const logrados = shots.filter(s => limpio(s) && s.logrado && s.perfil !== "Equilibrado").length;
   const conObjetivo = shots.filter(s => s.perfil !== "Equilibrado").length;
@@ -939,24 +1097,132 @@ async function renderHistorial() {
   const porCafe = {};
   all.forEach(s => { porCafe[s.cafe] = (porCafe[s.cafe] || 0) + 1; numero.set(s.id, porCafe[s.cafe]); });
   tl.innerHTML = shots.slice().reverse().map((s, i) => {
-    const tag = s.canalizacion ? `<span class="tag chan">Canalización</span>`
-      : s.defecto === "Agrio" ? `<span class="tag sour">Agrio · ${s.intensidad}</span>`
-      : s.defecto !== "Ninguno" ? `<span class="tag harsh">Áspero · ${s.intensidad}</span>` : "";
+    const tipo = tipoDefecto(s), inten = INTENSIDAD_TXT[s.intensidad] ? " · " + INTENSIDAD_TXT[s.intensidad].toLowerCase() : "";
+    const tag = (tipo === "agrio_aspero" ? `<span class="tag chan">Agrio y áspero${inten}</span>`
+      : tipo === "agrio" ? `<span class="tag sour">Agrio${inten}</span>`
+      : tipo === "aspero" ? `<span class="tag harsh">Áspero${inten}</span>`
+      : tipo === "plano" ? `<span class="tag flat">Plano${inten}</span>` : "")
+      + (cuerpoAceptable(s.cuerpo) ? "" : `<span class="tag harsh">${esc(CUERPO_TXT[String(s.cuerpo)])}</span>`);
     const notas = (s.notas_cata_lista || []).map(n => `<span class="tag note ${n === s.perfil ? "hit" : ""}">${esc(n)}</span>`).join("");
     const score = [1, 2, 3, 4, 5].map(v => `<i class="${v <= s.gusto ? "on" : ""}"></i>`).join("");
     const edad = s.dias_tueste !== null && s.dias_tueste !== undefined ? ` · día ${s.dias_tueste} del tueste` : "";
     const busco = s.perfil !== "Equilibrado" ? ` · buscabas ${esc(minus(s.perfil))}${s.logrado ? " ✓" : ""}` : "";
-    return `<div class="shot" style="animation-delay:${Math.min(i, 12) * 35}ms; --accent:${color(s.perfil)}">
+    return `<div class="shot" data-open="${s.id}" role="button" tabindex="0" aria-label="Ver el shot #${numero.get(s.id)} de ${esc(s.cafe)}" style="animation-delay:${Math.min(i, 12) * 35}ms; --accent:${color(s.perfil)}">
       <span class="num">#${numero.get(s.id)}</span>
       <div class="t"><b>${esc(s.cafe)}</b><span>${esc(s.fecha || "")}${busco}${edad}</span></div>
       <div class="m"><small>Molienda</small>${fmt(s.molienda, 2)}${s.transicion&&!s.purgado?` <small>≈${fmt(s.molienda_efectiva,2)} transición</small>`:""}</div>
-      <div class="m"><small>Receta</small>${fmt(s.dosis)}→${fmt(s.peso)} g${s.corte_manual ? ` <span class="cut" title="Lo cortaste tú">✂</span>` : ""}</div>
+      <div class="m"><small>Seco → húmedo</small>${fmt(s.dosis)}→${fmt(s.peso)} g${s.corte_manual ? ` <span class="cut" title="Lo cortaste tú">✂</span>` : ""}</div>
       <div class="m"><small>Tiempo</small>${fmt(s.tiempo, 0)} s</div>
       <div class="m"><small>Ratio</small>1:${s.ratio.toFixed(2)}</div>
       <div class="tagcell"><div class="tags">${tag}${notas || (tag ? "" : `<span class="tag ok">Sin defectos</span>`)}</div><div class="score" title="Te gustó ${s.gusto}/5">${score}</div></div>
       <button type="button" class="del" data-id="${s.id}" aria-label="Eliminar shot"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button>
     </div>`;
   }).join("");
+}
+
+/* ---------- 8b. Detalle de un shot (v1.9) ----------
+   Al pulsar un shot del historial se abre un panel: resumen y comparación con los demás.
+   Se cierra con ×, tocando fuera, con Esc o con el botón «atrás» del móvil. */
+async function abrirDetalle(id) {
+  let d;
+  try { d = await api(`/api/shots/${id}/detalle`); } catch (e) { toast(e.message, true); return; }
+  state.detalle = d;
+  const s = d.shot, c = d.comparacion, r = d.recomendacion;
+  const vol = esVolumetrico();
+  $("#sheetTitle").textContent = `${s.cafe} · shot #${d.numero}`;
+  $("#sheetSub").textContent = [s.fecha, s.perfil !== "Equilibrado" ? "buscabas " + minus(s.perfil) : "buscabas equilibrio",
+                                s.dias_tueste != null ? `día ${s.dias_tueste} del tueste` : ""].filter(Boolean).join(" · ");
+  const it = (lbl, val, cls = "") => `<div class="nx ${cls}"><small>${lbl}</small><b>${val}</b></div>`;
+  const tipo = s.tipo_defecto || tipoDefecto(s);
+  const t0 = s.primeras_gotas > 0 ? s.primeras_gotas : null;
+  const caudal = t0 && s.tiempo > t0 ? s.peso / (s.tiempo - t0) : s.caudal;
+  const beans = [1, 2, 3, 4, 5].map(v => `<i class="${v <= s.gusto ? "on" : ""}"></i>`).join("");
+  const notas = (s.notas_cata_lista || []).map(n => `<span class="tag note ${n === s.perfil ? "hit" : ""}" style="--accent:${color(n)}">${esc(n)}</span>`).join("")
+    || `<span class="tag note">ninguna marcada</span>`;
+  const defTag = tipo === "ninguno" ? `<span class="tag ok">Sin defectos</span>`
+    : `<span class="tag ${{ agrio: "sour", aspero: "harsh", plano: "flat", agrio_aspero: "chan" }[tipo]}">${esc(DEFECTO_TXT[tipo])} · ${esc(INTENSIDAD_TXT[s.intensidad] || "Leve").toLowerCase()}</span>`;
+  const cuerpoTag = `<span class="tag ${cuerpoAceptable(s.cuerpo) ? "note" : "harsh"}">Cuerpo ${esc(CUERPO_TXT[String(s.cuerpo)] || "—").toLowerCase()}</span>`;
+  const good = r.diagnostico === "Shot conseguido";
+  const ord = n => n + ".º";
+  const dr = r.distancias || {};
+
+  $("#sheetBody").innerHTML = `
+    <section class="sh-sec"><h3>Receta</h3><div class="next">
+      ${it("Molienda", fmt(s.molienda, 2) + (s.transicion && !s.purgado ? ` <span class="from">≈${fmt(s.molienda_efectiva, 2)}</span>` : ""))}
+      ${it("Peso seco", fmt(s.dosis) + " g")}${it("Peso húmedo", fmt(s.peso) + " g")}
+      ${it("Ratio", "1:" + s.ratio.toFixed(2))}
+      ${vol ? it("Final", s.corte_manual ? "✂ lo cortaste" : "paró sola") : ""}
+    </div></section>
+    <section class="sh-sec"><h3>Extracción</h3><div class="next">
+      ${it("Infusión", t0 ? fmt(t0, 0) + " s" : "sin medir")}${it("Extracción", fmt(s.tiempo, 0) + " s")}
+      ${it(t0 ? "Caudal desde 1.ª gota" : "Caudal", fmt(caudal, 2) + " g/s")}
+    </div>
+    <p class="sh-line">Chorro <b>${esc(FLUJO_TXT[s.flujo] || s.flujo)}</b> · color final <b>${esc(COLOR_TXT[s.color_final] || s.color_final)}</b> · café molido <b>${esc(GRUMOS_TXT[s.grumos] || s.grumos)}</b>${s.transicion && !s.purgado ? " · primer shot tras cambiar molienda" : ""}</p></section>
+    <section class="sh-sec"><h3>Cata</h3>
+      <div class="sh-cata"><div class="score big-score" title="Te gustó ${s.gusto}/5">${beans}</div><b>${s.gusto}/5</b></div>
+      <div class="tags">${notas}</div>
+      <div class="tags" style="margin-top:6px">${defTag}${cuerpoTag}</div>
+      ${s.notas ? `<p class="sh-line">«${esc(s.notas)}»</p>` : ""}</section>
+    <section class="sh-sec"><h3>Valoración</h3>
+      <span class="badge ${good ? "good" : /canalizaci/i.test(r.diagnostico) ? "bad" : ""}">${esc(r.diagnostico)}</span>
+      <p class="sh-action">${esc(r.accion)}</p><p class="sh-line">${esc(r.motivo)}</p>
+      <p class="mini">Recalculada con los shots anteriores de este café, como cuando lo guardaste.</p></section>
+    <section class="sh-sec"><h3>Comparado con tus otros shots de ${esc(s.cafe)}</h3>
+      <div class="sh-cmp">
+        <div class="chart-wrap"><svg id="sheetTarget" class="chart" viewBox="0 0 420 260" role="img" aria-label="Posición en la diana"></svg></div>
+        <div class="sh-kpis">
+          <div class="card kpi"><div><small>Distancia al objetivo</small><b>${fmt(d.distancia, 1)}</b>
+            <p>${c.n > 1 ? `${ord(c.rank_distancia)} más cercano de ${c.n} · media ${fmt(c.distancia_media, 1)}` : "único shot de este café"}</p>
+            <p>ratio ${dr.ratio > 0 ? "+" : ""}${fmt(dr.ratio, 1)} (${esc(dr.estado_ratio || "")}) · tiempo ${dr.tiempo > 0 ? "+" : ""}${fmt(dr.tiempo, 1)} (${esc(dr.estado_tiempo || "")})</p></div></div>
+          <div class="card kpi"><div><small>Te gustó</small><b>${s.gusto}/5</b>
+            <p>${c.n > 1 ? `${ord(c.rank_gusto)} de ${c.n} en este café · media ${fmt(c.gusto_medio, 1)}` : "único shot de este café"}</p>
+            <p>${ord(c.rank_gusto_todos)} de ${c.n_todos} entre todos tus shots</p></div></div>
+        </div>
+      </div>
+      <p class="mini">0 = centro de la zona objetivo · 1 = borde del rango. Los empates comparten puesto.</p></section>`;
+  dibujarDianaDetalle(d);
+  const sh = $("#shotSheet");
+  sh.hidden = false;
+  document.body.classList.add("sheet-open");
+  requestAnimationFrame(() => sh.classList.add("open"));
+  if (!history.state || !history.state.sheet) history.pushState({ sheet: true }, "");
+  $(".sheet-x").focus({ preventScroll: true });
+}
+
+function cerrarDetalle(desdeHistorial = false) {
+  const sh = $("#shotSheet");
+  if (sh.hidden) return;
+  sh.classList.remove("open");
+  document.body.classList.remove("sheet-open");
+  setTimeout(() => { sh.hidden = true; }, 220);
+  if (!desdeHistorial && history.state && history.state.sheet) history.back();
+}
+
+function dibujarDianaDetalle(d) {
+  const el = $("#sheetTarget");
+  el.innerHTML = "";
+  const W = 420, H = 260, M = { l: 50, r: 14, t: 22, b: 34 }, obj = d.objetivos;
+  const pts = d.comparacion.puntos;
+  const ts = [obj.t_min, obj.t_max, ...pts.map(p => p.tiempo)], rs = [obj.ratio_min, obj.ratio_max, ...pts.map(p => p.ratio)];
+  const x0 = Math.floor((Math.min(...ts) - 4) / 5) * 5, x1 = Math.ceil((Math.max(...ts) + 4) / 5) * 5;
+  const y0 = Math.max(0, Math.floor((Math.min(...rs) - .3) * 2) / 2), y1 = Math.ceil((Math.max(...rs) + .3) * 2) / 2;
+  const X = v => M.l + (v - x0) / (x1 - x0) * (W - M.l - M.r);
+  const Y = v => H - M.b - (v - y0) / (y1 - y0) * (H - M.t - M.b);
+  for (const v of niceTicks(x0, x1, 5)) { svg("line", { x1: X(v), x2: X(v), y1: M.t, y2: H - M.b, class: "grid" }, el); svgText(el, X(v), H - M.b + 18, v + " s", { "text-anchor": "middle" }); }
+  for (const v of niceTicks(y0, y1, 5)) { svg("line", { x1: M.l, x2: W - M.r, y1: Y(v), y2: Y(v), class: "grid" }, el); svgText(el, M.l - 8, Y(v) + 4, "1:" + fmt(v, 2), { "text-anchor": "end" }); }
+  const zx = X(obj.t_min), zy = Y(obj.ratio_max);
+  svg("rect", { x: zx, y: zy, width: X(obj.t_max) - zx, height: Y(obj.ratio_min) - zy, rx: 10, class: "zone" }, el);
+  svg("line", { x1: X(obj.t_obj), x2: X(obj.t_obj), y1: zy - 6, y2: Y(obj.ratio_min) + 6, class: "cross" }, el);
+  svg("line", { x1: zx - 6, x2: X(obj.t_max) + 6, y1: Y(obj.ratio_obj), y2: Y(obj.ratio_obj), class: "cross" }, el);
+  pts.filter(p => !p.actual).forEach(p => {
+    const c = svg("circle", { cx: X(p.tiempo), cy: Y(p.ratio), r: 5, class: "past" + (p.limpio ? "" : " dim") }, el);
+    svg("title", {}, c).textContent = `1:${p.ratio.toFixed(2)} · ${fmt(p.tiempo, 0)} s · gusto ${p.gusto}/5 · distancia ${fmt(p.distancia, 1)}`;
+  });
+  const a = pts.find(p => p.actual);
+  svg("circle", { cx: X(a.tiempo), cy: Y(a.ratio), r: 9, class: "now-ring" }, el);
+  svg("circle", { cx: X(a.tiempo), cy: Y(a.ratio), r: 8, class: "now" }, el);
+  const izq = X(a.tiempo) > W - 140;
+  svgText(el, X(a.tiempo) + (izq ? -14 : 14), Y(a.ratio) + 4, `este · 1:${a.ratio.toFixed(2)}`, { class: "lbl-now", "text-anchor": izq ? "end" : "start" });
 }
 
 function renderJourney(shots) {
@@ -991,24 +1257,36 @@ function renderJourney(shots) {
   svg("path", { d: line, class: "l1" }, el);
   svg("path", { d: shots.map((s, i) => (i ? "L" : "M") + X(i) + " " + YR(s.ratio)).join(" "), class: "l2" }, el);
   shots.forEach((s, i) => {
-    const col = s.canalizacion ? "var(--bad)" : s.defecto === "Agrio" ? "var(--sour)" : s.defecto !== "Ninguno" ? "var(--harsh)" : "var(--accent)";
+    const tipo = tipoDefecto(s);
+    const col = { agrio_aspero: "var(--bad)", agrio: "var(--sour)", aspero: "var(--harsh)", plano: "var(--flat)" }[tipo] || "var(--accent)";
     const c = svg("circle", { cx: X(i), cy: Y(s.gusto), r: 6, style: `fill:${col};stroke:var(--bg);stroke-width:2.5` }, el);
-    svg("title", {}, c).textContent = `${s.cafe} · te gustó ${s.gusto}/5 · 1:${s.ratio.toFixed(2)} · ${s.defecto}${s.notas_cata_lista.length ? " · notaste " + s.notas_cata_lista.join(", ") : ""}`;
-    if (s.logrado && s.perfil !== "Equilibrado" && s.defecto === "Ninguno" && !s.canalizacion) svgText(el, X(i) - 4, Y(s.gusto) - 11, "✓", { class: "check" });
+    svg("title", {}, c).textContent = `${s.cafe} · te gustó ${s.gusto}/5 · 1:${s.ratio.toFixed(2)} · ${DEFECTO_TXT[tipo]}${s.notas_cata_lista.length ? " · notaste " + s.notas_cata_lista.join(", ") : ""}`;
+    if (s.logrado && s.perfil !== "Equilibrado" && esLimpio(s)) svgText(el, X(i) - 4, Y(s.gusto) - 11, "✓", { class: "check" });
     if (n <= 24) svgText(el, X(i), H - M.b + 18, i + 1, { "text-anchor": "middle" });
   });
 }
 
 function bindHistorial() {
+  $("#shotSheet").addEventListener("click", e => { if (e.target.closest("[data-close]")) cerrarDetalle(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") cerrarDetalle(); });
+  window.addEventListener("popstate", () => cerrarDetalle(true));
   $("#histFilter").addEventListener("click", e => {
     const b = e.target.closest("button[data-v]");
     if (!b) return;
     state.histFilter = b.dataset.v || null;
     renderHistorial();
   });
+  $("#timeline").addEventListener("keydown", e => {
+    const fila = e.target.closest(".shot[data-open]");
+    if (fila && e.target === fila && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); abrirDetalle(fila.dataset.open); }
+  });
   $("#timeline").addEventListener("click", async e => {
     const b = e.target.closest(".del");
-    if (!b) return;
+    if (!b) {
+      const fila = e.target.closest(".shot[data-open]");
+      if (fila) abrirDetalle(fila.dataset.open);
+      return;
+    }
     if (!b.classList.contains("confirm")) {
       $$(".del.confirm").forEach(x => { x.classList.remove("confirm"); x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>'; });
       b.classList.add("confirm"); b.textContent = "¿Borrar?";
@@ -1403,6 +1681,7 @@ async function init() {
   syncUI();
   updateLive();
   renderHero(); renderTarget(); renderMeters();
+  renderReco();
   requestAnimationFrame(() => { moveInk(); ajustarAlturaDial(); });
 
   let aviso = null;

@@ -154,8 +154,10 @@
       const k = claseShot(s, perfil), last = i === visibles.length - 1, sx = X(s.tiempo), sy = Y(ratio(s));
       if (last && animar) svg("circle", { cx: sx, cy: sy, r: 6, class: "dv-pulse " + k }, el);
       const c = svg("circle", { cx: sx, cy: sy, r: last ? 6 : 5, class: `dv-shot ${k}${s.perfil !== perfil ? " otro" : ""}` }, el);
-      svg("title", {}, c).textContent = `Shot #${i + 1} · 1:${ratio(s).toFixed(2)} · ${fmt(s.tiempo, 0)} s · gusto ${s.gusto}/5` +
-        (s.perfil !== perfil ? ` · buscabas ${s.perfil}` : "");
+      const por = C().motivo(s, perfil);
+      svg("title", {}, c).textContent = `Shot #${i + 1} · 1:${ratio(s).toFixed(2)} · ${fmt(s.tiempo, 0)} s · gusto ${s.gusto}/5 · ` +
+        (por ? `no mueve tu diana: ${por}` : "mueve tu diana");
+      if (k === "bueno") text(el, sx + 6, sy - 6, "✓", { class: "check" });   // como en la 1.9: ✓ verde = salió lo que buscabas
       if (last && !cur) {
         const t = `#${i + 1} · 1:${ratio(s).toFixed(2)} · ${fmt(s.tiempo, 0)} s · ${s.gusto}/5`;
         const tip = svg("g", { class: "dv-tip" }, el), w = t.length * 6.4 + 16;
@@ -190,12 +192,12 @@
       text(el, cx + (izq ? -15 : 15), cy + 22, `1:${cur.r.toFixed(2)} · ${fmt(cur.t, 0)} s`, { class: "lbl-now", "text-anchor": izq ? "end" : "start" });
     }
 
-    panel(d, ui, todos, visibles, perfil);
+    panel(d, ui, todos, visibles, perfil, cur ? opts.curShot : null);
     return d;
   }
 
-  /* Datos junto a la gráfica (ids dv*). */
-  function panel(d, ui, todos, visibles = [], perfil = "") {
+  /* Datos junto a la gráfica (ids dv*). vivo = shot que estás introduciendo (aún sin guardar). */
+  function panel(d, ui, todos, visibles = [], perfil = "", vivo = null) {
     const set = (id, html) => { const e = byId(id); if (e) e.innerHTML = html; };
     const n = ui.hasta == null ? todos.length : ui.hasta;
     set("dvHist", `Historial: <b>${n} de ${todos.length} shots</b>`);
@@ -219,12 +221,18 @@
       ? `${d.buenos} shot${d.buenos === 1 ? "" : "s"} bueno${d.buenos === 1 ? "" : "s"} · radio ${Math.round(A.factor * 100)} % del teórico`
       : "Aún no hay shots buenos: diana teórica.");
     const s = visibles[visibles.length - 1];
-    if (!s) set("dvLast", "Aún no hay shots.");
-    else {
-      const k = claseShot(s, perfil), nom = { bueno: "bueno", correcto: "correcto", agrio: "agrio", aspero: "áspero" }[k];
-      set("dvLast", `#${visibles.length} · 1:${ratio(s).toFixed(2)} · ${fmt(s.tiempo, 0)} s · ${nom} (${s.gusto}/5) → ` +
-        (k === "bueno" ? "<b>mueve tu diana</b>" : s.perfil !== perfil ? "otro «Hoy busco», no la mueve" : "no la mueve"));
+    const linea = (x, etiqueta) => {
+      const por = C().motivo(x, perfil);
+      return `${etiqueta} · 1:${ratio(x).toFixed(2)} · ${fmt(x.tiempo, 0)} s · ${+x.gusto || 0}/5 → ` +
+        (por ? `no mueve tu diana: ${esc(por)}` : "<b>mueve tu diana</b>");
+    };
+    let html = s ? linea(s, `#${visibles.length}`) : "Aún no hay shots.";
+    // El shot que estás introduciendo solo cuenta cuando lo guardas
+    if (vivo && Number.isFinite(+vivo.tiempo) && +vivo.dosis > 0) {
+      const por = C().motivo(vivo, perfil);
+      html += `<br><span class="dv-vivo">Este shot (sin guardar): ${por ? `no la moverá: ${esc(por)}` : "<b>al guardarlo moverá tu diana</b>"}</span>`;
     }
+    set("dvLast", html);
     set("dvMode", d.personal_activa ? "La distancia al objetivo se mide respecto a tu diana."
       : `La distancia se mide respecto a la teórica hasta tener ${C().DIANA.MIN_SHOTS} shots buenos con «${esc(perfil)}».`);
   }

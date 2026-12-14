@@ -89,10 +89,20 @@
         <p class="roaster" id="roasterHint" hidden></p>
       </article>
 
+      <!-- v1.9: resumen de la mejor receta para lo que buscas (entre «Hoy busco» y «Receta») -->
+      <article class="card reco" id="recoCard">
+        <header class="card-h"><span class="step star" aria-hidden="true">★</span><h2>Receta recomendada</h2><span class="hint" id="recoScope">para lo que buscas</span></header>
+        <div id="recoBody" aria-live="polite"><p class="reco-msg">Elige un café para ver su receta recomendada.</p></div>
+      </article>
+
       <article class="card">
         <header class="card-h"><span class="step">3</span><h2>Receta</h2>
-          <span class="pill mode" id="modeTag" hidden title="La máquina corta sola: solo controlas molienda y dosis">auto-stop</span>
+          <span class="pill mode" id="modeTag" hidden title="La máquina corta sola: solo controlas molienda y peso seco">auto-stop</span>
           <span class="hint" id="grindHint"></span></header>
+        <div class="switches pre">
+          <label class="switch"><input type="checkbox" id="transicion"><span class="track"></span>Primer shot tras cambiar molienda</label>
+          <label class="switch"><input type="checkbox" id="purgado"><span class="track"></span>Purgué el molino tras cambiar</label>
+        </div>
         <div class="instruments">
           <div class="inst" data-key="molienda">
             <span class="inst-l">Molienda</span>
@@ -101,62 +111,92 @@
             <span class="inst-u">nº</span>
           </div>
           <div class="inst" data-key="dosis">
-            <span class="inst-l">Dosis</span>
+            <span class="inst-l">Peso seco</span>
             <div class="inst-row"><button class="stp" data-d="-1" type="button" aria-label="Menos">−</button>
               <input id="dosis" inputmode="decimal" placeholder="—"><button class="stp" data-d="1" type="button" aria-label="Más">+</button></div>
-            <span class="inst-u">g café</span>
+            <span class="inst-u">g café molido</span>
           </div>
-          <div class="inst" data-key="tiempo">
-            <span class="inst-l">Tiempo</span>
+        </div>
+        <div class="field grind-field">
+          <span class="lbl">Cómo es el café molido</span>
+          <div class="chips obs" id="grumosChoice"></div>
+        </div>
+
+        <div class="sub-h"><span>Extracción</span></div>
+        <div class="instruments">
+          <div class="inst" data-key="primeras_gotas">
+            <span class="inst-l">Tiempo de infusión <i class="tip" title="Segundos hasta que salen las primeras gotas. Opcional: déjalo vacío si no lo mides.">?</i></span>
+            <div class="inst-row"><button class="stp" data-d="-1" type="button" aria-label="Menos">−</button>
+              <input id="primeras_gotas" inputmode="decimal" placeholder="—"><button class="stp" data-d="1" type="button" aria-label="Más">+</button></div>
+            <span class="inst-u">s · primeras gotas</span>
+            <span class="inst-note">opcional</span>
+          </div>
+          <div class="inst inst-time" data-key="tiempo">
+            <span class="inst-l">Tiempo de extracción</span>
             <div class="inst-row"><button class="stp" data-d="-1" type="button" aria-label="Menos">−</button>
               <input id="tiempo" inputmode="decimal" placeholder="—"><button class="stp" data-d="1" type="button" aria-label="Más">+</button></div>
             <span class="inst-u">segundos</span>
+            <div class="corte-in" id="corteField" hidden>
+              <span class="inst-l">Final del shot <i class="tip" title="Si lo paras tú antes de que pare la máquina, el peso y el tiempo son los del corte. La app lo tiene en cuenta y no usa ese shot para calibrar el molino.">?</i></span>
+              <div class="seg mini" id="corte">
+                <button type="button" data-v="false">Paró sola</button>
+                <button type="button" data-v="true">✂ Lo corté yo</button>
+              </div>
+            </div>
           </div>
+        </div>
+        <div class="field">
+          <span class="lbl">Chorro</span><div class="chips obs" id="flowChoice"></div>
+        </div>
+        <div class="field">
+          <span class="lbl">Color final</span><div class="chips obs" id="colorChoice"></div>
+        </div>
+        <div class="instruments one">
           <div class="inst" data-key="peso">
-            <span class="inst-l">Peso</span>
+            <span class="inst-l">Peso húmedo</span>
             <div class="inst-row"><button class="stp" data-d="-1" type="button" aria-label="Menos">−</button>
               <input id="peso" inputmode="decimal" placeholder="—"><button class="stp" data-d="1" type="button" aria-label="Más">+</button></div>
             <span class="inst-u">g líquido</span>
           </div>
         </div>
-        <div class="field corte-field" id="corteField" hidden>
-          <span class="lbl">Final del shot <i class="tip" title="Si lo paras tú antes de que pare la máquina, el peso y el tiempo son los del corte. La app lo tiene en cuenta y no usa ese shot para calibrar el molino.">?</i></span>
-          <div class="seg" id="corte">
-            <button type="button" data-v="false">Paró sola</button>
-            <button type="button" data-v="true">✂ Lo corté yo</button>
-          </div>
-        </div>
-        <div class="field" id="flowInputs">
-          <span class="lbl">Cómo salió el café (observaciones)</span>
-          <div class="field-row flow-nums"><div class="field"><label for="primerasGotas">Primeras gotas (s, opcional)</label><input id="primerasGotas" type="number" min="0" max="40" step="1" placeholder="Sin medir"></div></div>
-          <span class="lbl">Chorro</span><div class="chips" id="flowChoice"></div>
-          <span class="lbl">Color al final</span><div class="chips" id="colorChoice"></div>
-          <span class="lbl">Café molido</span><div class="chips" id="grumosChoice"></div>
-          <label class="switch"><input type="checkbox" id="transicion"><span class="track"></span>Primer shot tras cambiar molienda</label>
-          <label class="switch"><input type="checkbox" id="purgado"><span class="track"></span>Purgué el molino tras cambiar</label>
-          <div class="flow-preview"><svg viewBox="0 0 160 140" role="img" aria-label="Representación del flujo de espresso"><rect x="57" y="5" width="46" height="15" rx="5" fill="#82766b"/><rect x="73" y="19" width="14" height="10" rx="2" fill="#82766b"/><g id="flowStream"></g><path d="M45 101h70l-6 30H51z" fill="none" stroke="currentColor" stroke-width="3"/><rect id="flowCup" x="48" y="120" width="64" height="10" fill="#6b3c1e"/></svg><div><b id="flowLevel">Flujo: sin medir</b><p id="flowRate" class="mini">El caudal se calcula desde las primeras gotas.</p></div></div>
-        </div>
+
+        <!-- Un solo dibujo: el vaso de la v1.6 (ratio y caudal) con el chorro observado -->
         <div class="live">
-          <svg class="cup" viewBox="0 0 120 100" aria-hidden="true">
+          <svg class="cup" id="cupSvg" viewBox="0 0 140 150" role="img" aria-labelledby="cupDesc">
+            <desc id="cupDesc">Vaso con el nivel de líquido respecto al objetivo y el chorro observado</desc>
             <defs>
-              <clipPath id="cupClip"><path d="M18 22 h70 l-7 52 q-2 12 -14 12 h-28 q-12 0 -14 -12z"/></clipPath>
+              <clipPath id="cupClip"><path d="M28 66 h70 l-7 52 q-2 12 -14 12 h-28 q-12 0 -14 -12z"/></clipPath>
               <linearGradient id="coffeeG" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" stop-color="#c98a4b"/><stop offset=".12" stop-color="#8a5228"/><stop offset="1" stop-color="#2b160b"/>
               </linearGradient>
+              <linearGradient id="metalG" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#a89c90"/><stop offset="1" stop-color="#5d544c"/>
+              </linearGradient>
+              <linearGradient id="streamG" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" id="streamTop" stop-color="#3a1e0e"/><stop offset="1" id="streamBot" stop-color="#7a4522"/>
+              </linearGradient>
             </defs>
+            <!-- portafiltro y salida -->
+            <rect x="34" y="4" width="62" height="12" rx="5" fill="url(#metalG)"/>
+            <path d="M56 16 h18 l-3 8 h-12z" fill="url(#metalG)"/>
+            <g id="cupStream"></g>
             <g clip-path="url(#cupClip)">
-              <rect id="cupFill" x="10" y="86" width="90" height="70" fill="url(#coffeeG)"/>
+              <rect id="cupFill" x="20" y="130" width="90" height="70" fill="url(#coffeeG)"/>
               <path id="cupWave" d="" fill="#d9a066" opacity=".55"/>
+              <g id="cupSplash"></g>
             </g>
-            <line id="cupTarget" x1="16" x2="90" y1="40" y2="40" class="cup-target"/>
-            <path d="M18 22 h70 l-7 52 q-2 12 -14 12 h-28 q-12 0 -14 -12z" class="cup-line"/>
-            <path d="M87 34 q18 0 16 16 q-2 14 -20 14" class="cup-line"/>
-            <path d="M10 92 h90" class="cup-line" opacity=".5"/>
+            <line id="cupTarget" x1="26" x2="100" y1="84" y2="84" class="cup-target"/>
+            <path d="M28 66 h70 l-7 52 q-2 12 -14 12 h-28 q-12 0 -14 -12z" class="cup-line"/>
+            <path d="M97 78 q18 0 16 16 q-2 14 -20 14" class="cup-line"/>
+            <path d="M16 138 h94" class="cup-line" opacity=".5"/>
           </svg>
-          <div class="live-stats">
-            <div><span class="big" id="ratioOut">—</span><small>ratio</small></div>
-            <div><span class="big" id="caudalOut">—</span><small>g/s caudal</small></div>
-            <div><span class="big" id="objOut">—</span><small id="objLbl">peso objetivo</small></div>
+          <div class="live-side">
+            <div class="live-stats">
+              <div><span class="big" id="ratioOut">—</span><small>ratio</small></div>
+              <div><span class="big" id="caudalOut">—</span><small id="caudalLbl">g/s caudal</small></div>
+              <div><span class="big" id="objOut">—</span><small id="objLbl">peso objetivo</small></div>
+            </div>
+            <p class="flow-cap"><b id="flowLevel">Chorro normal</b> <span id="flowRate">El caudal se calcula desde las primeras gotas si las mides.</span></p>
           </div>
         </div>
       </article>
@@ -164,34 +204,35 @@
       <article class="card">
         <header class="card-h"><span class="step">4</span><h2>Cata</h2><span class="hint">lo que de verdad ha salido</span></header>
         <div class="field">
+          <span class="lbl">¿Te ha gustado?</span>
+          <div class="beans" id="gusto"></div>
+        </div>
+        <div class="field">
           <span class="lbl">¿Qué notaste? <i class="tip" title="Marca todas las que notes. Una acidez cítrica AGRADABLE va aquí; si era agria y punzante, es un defecto.">?</i></span>
           <div class="chips" id="notasCata"></div>
         </div>
         <div class="field">
           <span class="lbl">Defecto</span>
           <div class="seg defect" id="defecto"></div>
-          <span class="mini">Agrio = punzante, salado, se corta rápido · Áspero = seca la boca, quemado</span>
+          <div class="seg defect defect-2" id="defecto2">
+            <button type="button" data-v="plano">Plano / sin nota</button>
+            <button type="button" data-v="agrio_aspero">Agrio y áspero a la vez</button>
+          </div>
+          <span class="mini">Agrio = punzante, se corta rápido · Áspero = seca la boca · Plano = sin notas ni intensidad · Agrio y áspero a la vez = extracción desigual</span>
         </div>
         <div class="field intensity" id="intensityField">
-          <span class="lbl">Intensidad del defecto</span>
-          <div class="pips" id="intensidad">
-            <button type="button" data-v="1">Leve</button><button type="button" data-v="2">Medio</button><button type="button" data-v="3">Fuerte</button>
+          <span class="lbl">Intensidad del defecto <b class="int-val" id="intensidadTxt">Ninguno</b></span>
+          <div class="range-wrap">
+            <input type="range" id="intensidad" min="0" max="3" step="1" value="0" aria-label="Intensidad del defecto">
+            <div class="range-ticks" aria-hidden="true"><span>Ninguno</span><span>Leve</span><span>Media</span><span>Fuerte</span></div>
           </div>
         </div>
         <div class="field">
           <span class="lbl">Cuerpo</span>
           <div class="body-scale" id="cuerpo">
             <button type="button" data-v="-2">Aguado</button><button type="button" data-v="-1">Ligero</button>
-            <button type="button" data-v="0">Bien</button><button type="button" data-v="1">Denso</button><button type="button" data-v="2">Muy denso</button>
+            <button type="button" data-v="0">Equili&shy;brado</button><button type="button" data-v="1">Denso</button><button type="button" data-v="2">Muy denso</button>
           </div>
-        </div>
-        <div class="field">
-          <span class="lbl">¿Te ha gustado?</span>
-          <div class="beans" id="gusto"></div>
-        </div>
-        <div class="switches">
-          <label class="switch"><input type="checkbox" id="plano"><span class="track"></span>Plano / sin notas</label>
-          <label class="switch"><input type="checkbox" id="canalizacion"><span class="track"></span>Agrio y áspero a la vez / chorro irregular</label>
         </div>
         <div class="field">
           <label for="notas">Comentario</label>
@@ -323,6 +364,8 @@
         <header class="card-h"><h2>Instalar en el móvil</h2></header>
         <div id="instInfo"></div>
       </article>
+
+
       <article class="card">
         <header class="card-h"><h2>Mis datos</h2><span class="hint" id="datosCuenta"></span></header>
         <p class="set-p">Tus shots se guardan <b>solo en este teléfono</b>. Haz una copia de vez en cuando: el archivo
@@ -334,9 +377,14 @@
         </div>
         <div class="upd" id="datosBox" aria-live="polite" hidden></div>
       </article>
+
     </div>
 
     <div class="set-col">
+
+
+
+
       <article class="card">
         <header class="card-h"><h2>Mi equipo</h2><span class="hint">se guarda aparte: las actualizaciones no lo cambian</span></header>
         <form id="equipoForm" novalidate>
@@ -394,6 +442,7 @@
       </article>
     </div>
   </div>
+</section>
   <!-- Elementos de la versión de PC que app.js espera encontrar (no se usan en el móvil) -->
   <div hidden>
     <article class="card">
@@ -422,8 +471,20 @@
           <svg viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Descargar paquete completo</a></div>
       </article>
   </div>
-</section>
 </main>
+
+<!-- v1.9: detalle de un shot del historial (panel que se cierra con ×, Esc, tocando fuera o con «atrás») -->
+<div class="sheet" id="shotSheet" hidden>
+  <div class="sheet-bg" data-close></div>
+  <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <header class="sheet-h">
+      <div><small id="sheetSub"></small><h2 id="sheetTitle">Shot</h2></div>
+      <button type="button" class="sheet-x" data-close aria-label="Cerrar">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="sheet-body" id="sheetBody"></div>
+  </section>
+</div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script src="diana-calc.js"></script>
