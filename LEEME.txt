@@ -1,17 +1,27 @@
-ESPRESSO LAB MÓVIL v1.10.2-movil
-1. En el móvil: Ajustes > Mis datos > Exportar copia.
-2. Descomprime este ZIP y sube el CONTENIDO de espresso-lab-movil a la raíz del repositorio GitHub
-   (incluye dos archivos nuevos: diana-calc.js y diana-dibujo.js).
-3. Confirma (Commit changes) y vuelve a abrir la app con conexión.
-4. Comprueba v1.10.2-movil y que se conservan tus shots.
+ESPRESSO LAB MÓVIL v1.10.4-movil
+Reconstruida desde cero a partir de la web 1.10.4: misma interfaz, mismas pestañas y misma lógica que el PC.
+Lo único propio del móvil: en Ajustes, «Instalar en el móvil» y «Mis datos» (exportar/importar CSV).
 
-Igual que la 1.10.1 del PC (incluye todo lo de la 1.9):
-- Receta recomendada en Dial-in, nuevo orden de Receta (peso seco, tiempo de infusión, extracción),
-  vaso único con el chorro, nueva Cata (Plano / sin nota, Agrio y áspero a la vez, barra de intensidad,
-  cuerpo Equilibrado) y detalle de cada shot en el Historial.
-- Diana evolutiva: zona teórica tenue con una cruz que se mueve según «Hoy busco» y TU DIANA, que se
-  desplaza hacia tus shots buenos. Fantasmas, estela, Reproducir con barra de historial y, en «Último
-  shot», por qué un shot mueve o no tu diana.
-- Desde 3 shots buenos, la distancia al objetivo y el diagnóstico se miden respecto a tu diana.
-- «Frutal / cítrico» en verde salvia suave.
-Tus shots antiguos se leen igual (cuerpo «Bien» = Equilibrado).
+ESTA CARPETA ES LA APP COMPLETA (no es una actualización parcial). Contiene:
+  index.html, styles.css, app.js, diana-calc.js, diana-dibujo.js, datos-locales.js, movil.js,
+  sw.js, manifest.webmanifest, icons/ (3 imágenes) y este LEEME.txt
+
+CÓMO PUBLICARLA
+1. En el móvil (versión actual): Ajustes > Mis datos > Exportar copia. Guarda el CSV.
+2. En GitHub, repositorio espresso-lab: borra los archivos antiguos de la app de la raíz
+   (o sustitúyelos todos). Deben quedar EXACTAMENTE los de esta carpeta, sin mezclar versiones.
+3. Sube el CONTENIDO de la carpeta espresso-lab-movil (no la carpeta) a la raíz, incluida icons/.
+   Commit changes.
+4. Espera 1-2 minutos a que GitHub Pages publique (pestaña Actions en verde).
+5. En el móvil, abre la app con conexión, ciérrala del todo y vuelve a abrirla.
+   Debe poner v1.10.4-movil en la cabecera. Tus shots siguen ahí (se guardan en el teléfono).
+6. Si aparece el aviso rojo «Archivos de versiones distintas», el teléfono aún tiene algún archivo
+   antiguo: espera un par de minutos y vuelve a abrirla. Si sigue: exporta tus datos, borra la app
+   de la pantalla de inicio, ábrela de nuevo en Safari/Chrome y vuelve a añadirla. Si hiciera falta,
+   importa el CSV (Ajustes > Mis datos > Importar, «Añadir»: no duplica).
+
+POR QUÉ FALLABA LA 1.10.3 EN EL TELÉFONO
+El teléfono mezclaba un index.html antiguo con un app.js nuevo (caché o subida incompleta).
+Con esa mezcla no existe la hoja del detalle del Historial, la lista de cafés no se monta y la
+barra de intensidad no aparece. Ahora cada script lleva «?v=1.10.4», el service worker descarga
+siempre la versión nueva sin caché, y la app avisa si detecta archivos de versiones distintas.

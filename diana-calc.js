@@ -17,6 +17,7 @@
 
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const notas = s => Array.isArray(s.notas_cata_lista) ? s.notas_cata_lista
+    : Array.isArray(s.notas_cata) ? s.notas_cata.map(n => String(n).trim()).filter(Boolean)   // formulario sin guardar
     : String(s.notas_cata || "").split("|").map(n => n.trim()).filter(Boolean);
   const ratioDe = s => (s.dosis ? s.peso / s.dosis : s.ratio);
 
@@ -29,17 +30,19 @@
   }
   const cuerpoAceptable = c => -1 <= (+c || 0) && (+c || 0) <= 1;
 
+  /* Cuenta para la diana de `perfil` si lo NOTASTE (buscaras lo que buscaras), con gusto 4-5,
+     sin defecto y flujo normal. «Equilibrado» no se marca como nota: cuentan los shots en los que
+     buscabas Equilibrado. Igual que es_bueno() de core/diana.py. */
   function esBueno(s, perfil) {
     if (tipoDefecto(s) !== "ninguno" || !cuerpoAceptable(s.cuerpo)) return false;
     if ((+s.gusto || 0) < 4) return false;
-    if (perfil !== "Equilibrado" && !notas(s).includes(perfil)) return false;
+    if (perfil === "Equilibrado" ? s.perfil !== "Equilibrado" : !notas(s).includes(perfil)) return false;
     return (s.flujo || "normal") === "normal";
   }
 
   /* Por qué un shot NO mueve tu diana (null si sí la mueve). Solo para explicarlo en pantalla. */
   const CHORRO = { gota: "a gotas", fino: "fino", rapido: "rápido", irregular: "irregular" };
   function motivo(s, perfil) {
-    if (s.perfil !== perfil) return `era para «${s.perfil}»`;
     const t = tipoDefecto(s);
     if (t !== "ninguno") return { agrio: "salió agrio", aspero: "salió áspero", plano: "salió plano",
                                   agrio_aspero: "salió agrio y áspero" }[t];
@@ -47,7 +50,12 @@
     if (c < -1) return "cuerpo aguado";
     if (c > 1) return "cuerpo muy denso";
     if ((+s.gusto || 0) < 4) return `gusto ${+s.gusto || 0}/5 (cuenta desde 4)`;
-    if (perfil !== "Equilibrado" && !notas(s).includes(perfil)) return `no marcaste «${perfil}» en «¿Qué notaste?»`;
+    if (perfil === "Equilibrado" && s.perfil !== "Equilibrado") return `buscabas «${s.perfil}», no «Equilibrado»`;
+    if (perfil !== "Equilibrado" && !notas(s).includes(perfil)) {
+      const otras = notas(s);
+      return otras.length ? `notaste ${otras.map(n => `«${n}»`).join(" y ")}, no «${perfil}»`
+                          : `no marcaste «${perfil}» en «¿Qué notaste?»`;
+    }
     if ((s.flujo || "normal") !== "normal") return `chorro ${CHORRO[s.flujo] || s.flujo}`;
     return null;
   }
@@ -68,9 +76,9 @@
 
   const evidencia = n => n === 0 ? "sin datos" : n <= 2 ? "baja" : n <= 7 ? "media" : "alta";
 
-  /* shots: historial de un café en orden cronológico; se filtra aquí por «Hoy busco». */
+  /* shots: historial de un café en orden cronológico; aquí se eligen los que cuentan para `perfil`. */
   function evolutiva(shots, obj, perfil) {
-    const buenos = (shots || []).filter(s => s.perfil === perfil && esBueno(s, perfil));
+    const buenos = (shots || []).filter(s => esBueno(s, perfil));
     const etapas = [];
     for (let k = 0; k <= buenos.length; k++) etapas.push(calcular(buenos.slice(0, k), obj));
     const n = buenos.length;

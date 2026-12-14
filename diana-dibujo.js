@@ -33,7 +33,7 @@
   }
 
   function claseShot(s, perfil) {
-    if (s.perfil === perfil && C().esBueno(s, perfil)) return "bueno";
+    if (C().esBueno(s, perfil)) return "bueno";
     const t = C().tipoDefecto(s);
     if (t === "agrio") return "agrio";
     if (t === "aspero" || t === "agrio_aspero") return "aspero";
@@ -153,7 +153,7 @@
     visibles.forEach((s, i) => {
       const k = claseShot(s, perfil), last = i === visibles.length - 1, sx = X(s.tiempo), sy = Y(ratio(s));
       if (last && animar) svg("circle", { cx: sx, cy: sy, r: 6, class: "dv-pulse " + k }, el);
-      const c = svg("circle", { cx: sx, cy: sy, r: last ? 6 : 5, class: `dv-shot ${k}${s.perfil !== perfil ? " otro" : ""}` }, el);
+      const c = svg("circle", { cx: sx, cy: sy, r: last ? 6 : 5, class: `dv-shot ${k}${s.perfil !== perfil && k !== "bueno" ? " otro" : ""}` }, el);
       const por = C().motivo(s, perfil);
       svg("title", {}, c).textContent = `Shot #${i + 1} · 1:${ratio(s).toFixed(2)} · ${fmt(s.tiempo, 0)} s · gusto ${s.gusto}/5 · ` +
         (por ? `no mueve tu diana: ${por}` : "mueve tu diana");

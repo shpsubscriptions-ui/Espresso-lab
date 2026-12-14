@@ -12,7 +12,24 @@
 
   /* --- sin conexión: guarda la app en el teléfono (solo funciona con https) --- */
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    // updateViaCache "none": el teléfono siempre pregunta si hay un sw.js nuevo (sin caché HTTP)
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+    // Cuando se instala una versión nueva, recarga una vez para no mezclar archivos viejos y nuevos
+    let recargada = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!recargada) { recargada = true; location.reload(); }
+    });
+  }
+  /* --- aviso si el teléfono mezcla archivos de versiones distintas (index.html viejo con scripts nuevos) --- */
+  const esperada = document.querySelector('meta[name="espresso-version"]')?.getAttribute("content");
+  const cargada = (window.EspressoLabCore?.config?.VERSION || "").replace("-movil", "");
+  if (!esperada || esperada !== cargada || !window.DianaDibujo || !document.getElementById("shotSheet")) {
+    const aviso = document.createElement("div");
+    aviso.className = "upd err";
+    aviso.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:99;background:var(--bg)";
+    aviso.textContent = "Archivos de versiones distintas (" + (esperada || "index antiguo") + " / " + (cargada || "?") +
+      "). Cierra la app y vuelve a abrirla con conexión; si sigue, sube otra vez TODOS los archivos al repositorio.";
+    document.body.appendChild(aviso);
   }
   /* --- pide que el navegador no borre los datos por falta de espacio --- */
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

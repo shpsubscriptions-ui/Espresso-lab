@@ -49,7 +49,7 @@
   /* =========================== 1. config =========================== */
   const config = {
     APP_NAME: "Espresso Lab",
-    VERSION: "1.10.2-movil",
+    VERSION: "1.10.4-movil",
     NUMERO_ALTO_ES_GRUESO: true,
     PASO_MOLIENDA: 1,
     MAX_PASOS_POR_CAMBIO: 4,
@@ -892,9 +892,18 @@
   /* Diana evolutiva (v1.10) de un café y «Hoy busco», como _diana() de backend/app.py */
   function diana(cafe, tueste, perfil) {
     const teo = objetivos(tueste, perfil), d = DianaCalc.evolutiva(cafe ? deCafe(cafe) : [], teo, perfil);
-    return { ...d, opacidades: config.DIANA.OPACIDADES.slice(0, d.fantasmas.length), objetivo_medida: DianaCalc.objetivoEfectivo(teo, d) };
+    // Redondeada a 4 decimales para la respuesta, como a_dict() de core/diana.py
+    const r4 = e => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, typeof v === "number" && !Number.isInteger(v) ? round(v, 4) : v]));
+    return { ...d, teorica: r4(d.teorica), actual: r4(d.actual), fantasmas: d.fantasmas.map(r4), estela: d.estela.map(r4),
+      opacidades: config.DIANA.OPACIDADES.slice(0, d.fantasmas.length), objetivo_medida: DianaCalc.objetivoEfectivo(teo, d) };
   }
 
+  /* Suma como sum() de Python 3.12 (compensada): evita que 2,075 salga 2,0749999 y redondee distinto */
+  function sumaPy(xs) {
+    let s = 0, c = 0;
+    for (const x of xs) { const t = s + x; c += Math.abs(s) >= Math.abs(x) ? (s - t) + x : (x - t) + s; s = t; }
+    return s + c;
+  }
   /* Distancia al objetivo teórico de un shot: hipotenusa de los errores normalizados (0 = centro) */
   function distanciaTotal(s) {
     const d = distancias(s, objetivos(s.tueste, s.perfil));
@@ -914,7 +923,7 @@
     const mios = shots.map((x, i) => [i, x]).filter(([, x]) => x.cafe === s.cafe);
     const puntos = mios.map(([i, x]) => ({ id: i, tiempo: x.tiempo, ratio: round(ratio(x), 2), gusto: x.gusto,
       distancia: distanciaTotal(x), limpio: esLimpio(x), actual: i === indice }));
-    const dist = distanciaTotal(s), suma = f => puntos.reduce((t, p) => t + p[f], 0);
+    const dist = distanciaTotal(s), suma = f => sumaPy(puntos.map(p => p[f]));
     return {
       shot: shotDict(s, indice),
       numero: mios.findIndex(([i]) => i === indice) + 1,
