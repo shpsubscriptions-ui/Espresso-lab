@@ -209,15 +209,18 @@ function buildControls() {
 
   const opciones = {
     flowChoice: [["gota","Gota a gota"],["fino","Fino y lento"],["normal","Normal"],["rapido","Rápido y grueso"],["irregular","Irregular / salpica"]],
-    colorChoice: [["oscuro","Oscuro"],["marron","Marrón"],["claro","Claro pronto"]],
-    grumosChoice: [["suelto","Suelto"],["algunos","Algunos grumos"],["muchos","Muchos grumos"]]
-  };
+  };   // v1.13: sin «Color final» ni «Cómo es el café molido» (no cambiaban ninguna decisión)
   for(const [id,items] of Object.entries(opciones)) {
     $("#"+id).innerHTML=items.map(([v,t])=>`<button class="chip" type="button" data-v="${v}">${t}</button>`).join("");
     $("#"+id).addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;
-      state.form[{flowChoice:"flujo",colorChoice:"color_final",grumosChoice:"grumos"}[id]]=b.dataset.v;
+      state.form[{flowChoice:"flujo"}[id]]=b.dataset.v;
       syncUI();onFormChange(id);});
   }
+  $("#molAnterior").addEventListener("input", e => {
+    const v = num(e.target.value);
+    state.form.molienda_anterior = Number.isFinite(v) && v > 0 ? v : 0;
+    pintarTransicion(); onFormChange("molienda_anterior");
+  });
   for(const key of ["transicion","purgado"]){$("#"+key).addEventListener("change",e=>{
     state.form[key]=e.target.checked;if(key==="purgado"&&e.target.checked)state.form.transicion=false;
     syncUI();onFormChange(key);});}
@@ -295,11 +298,8 @@ function buildControls() {
     const b = e.target.closest("button[data-pan]");
     const p = state.reco && state.reco.panel;
     if (!b || !p) return;
-    if (b.dataset.pan === "est") aplicarReceta(p.estimacion, "Receta estimada cargada");
-    else {
-      const x = p.otras[Number(b.dataset.pan)];
-      aplicarReceta(x, `Receta cargada (${x.gusto}/5 · ${perfilesTxt(x)})`);
-    }
+    const x = recetaDelPanel(p, b.dataset.pan);
+    if (x) aplicarReceta(x, PANEL_MSG[b.dataset.pan] || `Receta cargada (${x.gusto}/5 · ${perfilesTxt(x)})`);
   });
   $("#saveBtn").addEventListener("click", guardar);
   $("#applyBtn").addEventListener("click", usarSugerencia);
@@ -347,6 +347,25 @@ function setDefecto(tipo) {
   f.intensidad = tipo === "ninguno" ? 0 : clamp(Number(f.intensidad) || 1, 1, 3);
 }
 
+/* v1.13 · «Vienes de X»: el último número que se molió (de cualquier café). Editable. */
+function ultimaMoliendaMolino() {
+  const us = (state.cafes || []).map(c => c.ultimo).filter(u => u && u.fecha);
+  if (!us.length) return null;
+  return us.reduce((a, b) => (b.fecha > a.fecha ? b : a)).molienda;
+}
+function pintarTransicion() {
+  const f = state.form, row = $("#transRow");
+  if (!row) return;
+  row.hidden = !f.transicion;
+  const ant = Number(f.molienda_anterior), nueva = num(f.molienda);
+  const inp = $("#molAnterior");
+  if (document.activeElement !== inp) inp.value = ant > 0 ? fmt(ant, 2) : "";
+  if (!(ant > 0) || !Number.isFinite(nueva) || ant === nueva) { $("#transTxt").textContent = "Indica de qué número vienes."; return; }
+  const grueso = (ant > nueva) === !!(state.meta && state.meta.numero_alto_es_grueso);
+  const ef = ant + 0.5 * (nueva - ant);
+  $("#transTxt").innerHTML = `Vienes de <b>más ${grueso ? "grueso" : "fino"}</b>: este shot cuenta como <b>${fmt(ef, 2)}</b> y pesa la mitad al aprender.`;
+}
+
 function syncUI() {
   const f = state.form;
   const mark = (sel, val) => $$(sel + " button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === String(val)));
@@ -356,9 +375,10 @@ function syncUI() {
   mark("#defecto", { ninguno: "Ninguno", agrio: "Agrio", aspero: "Áspero / astringente" }[tipo] || "-");
   mark("#defecto2", tipo);
   mark("#cuerpo", f.cuerpo);
-  for(const [id,key] of [["flowChoice","flujo"],["colorChoice","color_final"],["grumosChoice","grumos"]])
+  for(const [id,key] of [["flowChoice","flujo"]])
     $$("#"+id+" button").forEach(b=>b.classList.toggle("on",b.dataset.v===f[key]));
   $("#transicion").checked=f.transicion;$("#purgado").checked=f.purgado;
+  pintarTransicion();
   renderFlow();
   mark("#corte", f.corte_manual);
   etiquetaPeso();
@@ -507,7 +527,7 @@ function elegirCafe(c, avisar = true) {
                      notas_esperadas: c.notas_esperadas, fecha_tueste: c.fecha_tueste || "" });
   const recetaVacia = !String(f.molienda).trim() && !String(f.dosis).trim();
   if (recetaVacia) Object.assign(f, { molienda: fmt(c.ultimo.molienda, 2), dosis: fmt(c.ultimo.dosis, 2) });
-  state.form.molienda_anterior = c.ultimo.molienda;
+  state.form.molienda_anterior = ultimaMoliendaMolino() ?? c.ultimo.molienda;   // v1.13: lo que hay en el molino
   state.appliedCafe = c.nombre;
   syncUI();
   renderCafeList(false);
@@ -626,7 +646,7 @@ function renderFlow() {
 
   const t = num(f.tiempo), t0 = num(f.primeras_gotas);
   const medido = Number.isFinite(t0) && t0 > 0;
-  $("#flowLevel").textContent = "Chorro " + (FLUJO_TXT[f.flujo] || "normal") + " · " + (COLOR_TXT[f.color_final] || "marrón");
+  $("#flowLevel").textContent = "Chorro " + (FLUJO_TXT[f.flujo] || "normal");
   $("#flowRate").textContent = medido && t > t0
     ? `Infusión ${fmt(t0, 0)} s · extracción ${fmt(t - t0, 0)} s desde la primera gota.`
     : "Apunta el tiempo de infusión para calcular el caudal desde la primera gota.";
@@ -650,11 +670,10 @@ async function cargarReco() {
   renderReco();
 }
 
-/* v1.12 · Panel común de Dial-in › «Receta recomendada» y de «¿Qué buscas?» (core/recomendador.py ·
-   panel_recetas). Arriba, la mejor receta ESTIMADA para el perfil y el café; debajo, «Otras recetas que
-   funcionaron»: shots de 4/5 o 5/5 de ese café, del perfil elegido y de otros (se dice cuál). */
-const ORIGEN_TXT = { resultados: "Mejor receta estimada", modelo: "Estimación del modelo", teorica: "Estimación" };
-const ORIGEN_K = { resultados: "según tus resultados", modelo: "aún sin resultados de este perfil", teorica: "sin shots todavía" };
+/* v1.13 · Panel común de Dial-in › «Receta recomendada» y de «¿Qué buscas?» (recomendador.py ·
+   panel_recetas). Arriba, la PREDICCIÓN del modelo para el perfil y el café, con su margen; debajo, tu
+   mejor receta real y un experimento opcional; al final, «Otras recetas que funcionaron». */
+const ORIGEN_TXT = { modelo: "Predicción para", reglas: "Estimación para", teorica: "Estimación para" };
 const ICONO_CARGAR = `<svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>`;
 
 function perfilesTxt(x) {
@@ -665,27 +684,54 @@ function tagsPerfil(x) {
   return ps.map(p => p ? `<span class="ptag" style="--c:${color(p)}"><i></i>${esc(p)}</span>`
                        : `<span class="ptag none">sin nota marcada</span>`).join("");
 }
+const recetaLinea = x => `${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g → ${x.corte ? "✂ " : ""}${fmt(x.peso, 0)} g · 1:${Number(x.ratio).toFixed(2)} · ~${fmt(x.tiempo, 0)} s`;
+function palancaTxt(x) {
+  if (x.palanca === "dosis") return `Dosis ${fmt(x.de)} → ${fmt(x.a)} g`;
+  if (x.palanca === "molienda") {
+    const grueso = (x.a > x.de) === !!(state.meta && state.meta.numero_alto_es_grueso);
+    return `Molienda ${fmt(x.de, 2)} → ${fmt(x.a, 2)} (más ${grueso ? "grueso" : "fino"})`;
+  }
+  return x.a === null || x.a === undefined ? "Deja que pare sola (sin cortar)" : `Córtalo antes: ≈ ${fmt(x.a, 0)} g`;
+}
 
 function panelHero(p, { conCafe = false, boton = "Cargar" } = {}) {
-  const e = p.estimacion;
+  const e = p.estimacion, modelo = e.origen === "modelo";
   const quiere = p.perfil === "Equilibrado" ? "un shot equilibrado" : minus(p.perfil);
   const tiene = e.molienda !== null && e.molienda !== undefined;
-  const conf = e.confianza === "estimacion" ? "estimación" : "confianza " + e.confianza;
+  const conf = modelo ? "confianza " + e.confianza : "estimación";
+  const k = modelo ? (e.diana === "tuya" ? "apunta a tu diana" : "apunta a la diana teórica")
+    : e.origen === "reglas" ? "aún sin modelo: reglas y tu último shot" : "sin shots todavía";
+  const mas = x => (modelo ? ` <small class="pm">± ${fmt(x, 1)}</small>` : "");
   const rec = tiene
     ? `<div class="bres-rec">Molienda <span>${fmt(e.molienda, 2)}</span> · <span>${fmt(e.dosis)} g</span>${e.corte ? ` · <span>${textoCorte(e.peso, e.tiempo)}</span>` : ""}</div>
-       <p class="bres-sub">${e.corte ? `Cortándolo a mano: ≈ ${fmt(e.peso, 0)} g en ~${e.tiempo} s` : `${esVolumetrico() ? "Saldrá" : "Para en"} ≈ ${fmt(e.peso, 0)} g en ~${e.tiempo} s`} · ratio 1:${Number(e.ratio).toFixed(2)}</p>`
+       <p class="bres-sub">${e.corte ? "Cortándolo a mano: " : esVolumetrico() ? "Saldrá " : "Para en "}≈ ${fmt(e.peso, 0)} g${mas(e.margen_p)} en ~${fmt(e.tiempo, 0)} s${mas(e.margen_t)} · ratio 1:${Number(e.ratio).toFixed(2)}</p>`
     : `<div class="bres-rec">Ratio <span>1:${e.ratio}</span> · ~<span>${e.tiempo} s</span></div>`;
-  const facts = e.origen === "resultados" ? `<div class="facts">
-      <span class="fact"><b>${fmt(e.gusto, 1)}/5</b>te gustó de media</span>
-      <span class="fact"><b>${e.n}</b>${e.n === 1 ? "shot" : "shots"} de este perfil</span>
+  const facts = modelo ? `<div class="facts">
+      <span class="fact"><b>${fmt(e.gusto_esperado, 1)}</b>nota esperada ± ${fmt(e.gusto_u, 1)}</span>
+      <span class="fact"><b>${e.buenos}</b>${e.buenos === 1 ? "shot bueno" : "shots buenos"} de este perfil</span>
+      <span class="fact"><b>${e.n}</b>shots en el modelo</span>
     </div>` : "";
-  return `<div class="hero-top"><span class="badge ${e.origen === "resultados" ? "good" : "est"}">${ORIGEN_TXT[e.origen]} para ${esc(quiere)}</span>
-      <span class="conf ${e.confianza}">${conf}</span></div>
-    <p class="hero-k">${conCafe && e.cafe ? esc(e.cafe) + " · " : ""}${ORIGEN_K[e.origen]}</p>
+  let html = `<div class="hero-top"><span class="badge ${modelo ? "good" : "est"}">${ORIGEN_TXT[e.origen]} ${esc(quiere)}</span>
+      <span class="conf ${modelo ? e.confianza : "estimacion"}">${conf}</span></div>
+    <p class="hero-k">${conCafe && e.cafe ? esc(e.cafe) + " · " : ""}${k}</p>
     ${rec}${facts}
     <p class="hero-why">${esc(e.explicacion)}</p>
     ${tiene ? `<div class="hero-btns"><button type="button" class="btn primary" data-pan="est">${ICONO_CARGAR}${boton}</button></div>` : ""}`;
+  const m = p.mejor_real;
+  if (m) html += `<div class="reco-best${m.repite ? " same" : ""}"><div class="rb-txt"><small>Tu mejor receta real · ${m.gusto}/5 · ${esc((m.fecha || "").slice(0, 10))}</small>
+      <span>${recetaLinea(m)}</span>${m.repite ? `<em>La diferencia con la predicción es menor que el margen: puedes repetir tu receta.</em>` : ""}</div>
+      <button type="button" class="btn ghost small" data-pan="mejor">Cargar</button></div>`;
+  const x = p.experimento;
+  if (x) html += `<div class="exp-box"><div class="rb-txt"><small>Experimento · opcional · ${x.tipo === "hacia" ? "hacia la teórica" : "explorar"}</small>
+      <b>${palancaTxt(x)}</b><span>${recetaLinea(x)} · nota esperada ${fmt(x.gusto_esperado, 1)} ± ${fmt(x.gusto_u, 1)}</span>
+      <em>${x.tipo === "hacia"
+        ? `Tu diana está lejos de la teórica: un paso hacia ella sin dejar tu perfil. Si sigues notando ${esc(minus(p.perfil))} con 4–5/5, tu diana aprende que también te gusta ahí.`
+        : "Un cambio pequeño donde el modelo aún tiene más dudas. Si sale mejor, tu diana irá hacia ahí."}</em></div>
+      <button type="button" class="btn exp small" data-pan="exp">Probar</button></div>`;
+  return html;
 }
+const recetaDelPanel = (p, v) => (v === "est" ? p.estimacion : v === "mejor" ? p.mejor_real : v === "exp" ? p.experimento : p.otras[Number(v)]);
+const PANEL_MSG = { est: "Predicción cargada", mejor: "Tu mejor receta cargada", exp: "Experimento cargado" };
 
 function panelOtrasHint(p) {
   const quiere = p.perfil === "Equilibrado" ? "equilibrado" : minus(p.perfil);
@@ -708,7 +754,7 @@ function renderReco() {
   const p = r && r.panel;
   $("#recoScope").textContent = p && p.cafe ? `${p.cafe} · ${busca}` : busca;
   card.classList.toggle("hero", !!p);
-  card.classList.toggle("good", !!p && p.estimacion.origen === "resultados");
+  card.classList.toggle("good", !!p && p.estimacion.origen === "modelo");
   if (!p) {
     el.innerHTML = `<p class="reco-msg">${esc(r && r.mensaje ? r.mensaje : f.cafe.trim()
       ? "Café nuevo: cuando guardes shots aparecerá aquí su receta."
@@ -1009,7 +1055,7 @@ async function renderBuscar() {
 
   // v1.12 · Mismos recuadros que Dial-in › «Receta recomendada»
   const p = r.panel, conCafe = !b.cafe;
-  html += `<article class="card hero ${p.estimacion.origen === "resultados" ? "good" : ""}">
+  html += `<article class="card hero ${p.estimacion.origen === "modelo" ? "good" : ""}">
       ${panelHero(p, { conCafe, boton: "Cargar en Dial-in" })}
     </article>
     <article class="card"><header class="card-h"><h2>Otras recetas que funcionaron</h2><span class="hint">${panelOtrasHint(p)}</span></header>
@@ -1052,15 +1098,16 @@ function bindBuscar() {
     const btn = e.target.closest("button[data-pan]");
     const r = state.busRes, p = r && r.panel;
     if (!btn || !p) return;
-    const est = btn.dataset.pan === "est";
-    const x = est ? p.estimacion : p.otras[Number(btn.dataset.pan)];
-    const cafe = x.cafe || state.bus.cafe;
+    const v = btn.dataset.pan, est = isNaN(Number(v));
+    const x = recetaDelPanel(p, v);
+    if (!x) return;
+    const cafe = x.cafe || p.estimacion.cafe || state.bus.cafe;
     const receta = `molienda ${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g → ${x.corte ? textoCorte(x.peso, x.tiempo) : `≈ ${fmt(x.peso, 0)} g en ~${x.tiempo} s`}`;
     cargarEnDial({ cafe, molienda: x.molienda, dosis: x.dosis, peso: x.peso, objetivo: r.objetivo, corte: x.corte,
-      msg: { h: est ? `Receta estimada para ${minus(r.objetivo)}: ${receta}` : `Receta de ${x.gusto}/5 (${perfilesTxt(x)}): ${receta}`,
+      msg: { h: est ? `${PANEL_MSG[v]} · ${minus(r.objetivo)}: ${receta}` : `Receta de ${x.gusto}/5 (${perfilesTxt(x)}): ${receta}`,
              p: x.corte ? "Pulsa el doble y páralo tú al llegar a ese peso. Después apunta lo que notes."
                         : "Haz el shot y apunta lo que notes." } });
-    toast(est ? "Receta estimada cargada" : "Receta cargada");
+    toast(est ? PANEL_MSG[v] : "Receta cargada");
   });
 }
 
@@ -1161,7 +1208,7 @@ async function abrirDetalle(id) {
       ${it("Infusión", t0 ? fmt(t0, 0) + " s" : "sin medir")}${it("Extracción", fmt(s.tiempo, 0) + " s")}
       ${it(t0 ? "Caudal desde 1.ª gota" : "Caudal", fmt(caudal, 2) + " g/s")}
     </div>
-    <p class="sh-line">Chorro <b>${esc(FLUJO_TXT[s.flujo] || s.flujo)}</b> · color final <b>${esc(COLOR_TXT[s.color_final] || s.color_final)}</b> · café molido <b>${esc(GRUMOS_TXT[s.grumos] || s.grumos)}</b>${s.transicion && !s.purgado ? " · primer shot tras cambiar molienda" : ""}</p></section>
+    <p class="sh-line">Chorro <b>${esc(FLUJO_TXT[s.flujo] || s.flujo)}</b>${s.transicion && !s.purgado ? " · primer shot tras cambiar molienda" : ""}</p></section>
     <section class="sh-sec"><h3>Cata</h3>
       <div class="sh-cata"><div class="score big-score" title="Te gustó ${s.gusto}/5">${beans}</div><b>${s.gusto}/5</b></div>
       <div class="tags">${notas}</div>
@@ -1631,6 +1678,25 @@ function moveInk() {
   ink.style.width = t.offsetWidth + "px";
   ink.style.transform = `translateX(${t.offsetLeft - 4}px)`;
 }
+/* v1.13 · Pestaña «Modelo»: la página interactiva (modelo.html) en un marco. Lee tus shots con la
+   misma API que el resto de la app y se abre con el café, el perfil y el tueste de Dial-in. */
+function cargarModelo() {
+  const fr = $("#modeloFrame"), f = state.form;
+  if (!fr) return;
+  const css = document.querySelector('link[rel="stylesheet"]').getAttribute("href") || "";
+  const base = css.startsWith("/static/") ? "/static/" : "";
+  const q = new URLSearchParams({ cafe: cafeExacto(f.cafe)?.nombre || "", perfil: f.perfil, tueste: f.tueste, v: state.meta?.version || "" });
+  const src = `${base}modelo.html#${q}`;
+  if (fr.getAttribute("src") !== src) fr.src = src;   // v1.13.1: si solo cambia el café o el perfil, la página se actualiza sin recargar
+  requestAnimationFrame(altoModelo);
+}
+/* v1.13.1: la página del modelo ocupa el alto visible de la ventana (sin scroll en el PC) */
+function altoModelo() {
+  const fr = $("#modeloFrame");
+  if (!fr || !fr.offsetParent) return;
+  const top = fr.getBoundingClientRect().top + window.scrollY;
+  fr.style.height = Math.max(520, window.innerHeight - top - 12) + "px";
+}
 function showView(name) {
   $$(".tab").forEach(t => t.classList.toggle("active", t.dataset.view === name));
   $$(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
@@ -1639,6 +1705,9 @@ function showView(name) {
   if (name === "buscar") renderBuscar();
   if (name === "hist") renderHistorial();
   if (name === "cal") renderCalibracion();
+  if (name === "modelo") cargarModelo();
+  const t = $(`.tab[data-view="${name}"]`);
+  if (t && t.scrollIntoView) t.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
   if (name === "ajustes") renderAjustes();
   if (name === "dial") { renderTarget(); requestAnimationFrame(ajustarAlturaDial); }
 }
@@ -1656,8 +1725,13 @@ function initTheme() {
 
 async function init() {
   initTheme();
+  // v1.13: mostrar u ocultar la teórica y tu diana (azul hielo)
+  for (const [id, cls] of [["#dvTeoSw", "sin-teo"], ["#dvMiaSw", "sin-mia"]]) {
+    const el = $(id);
+    if (el) el.addEventListener("change", () => $("#target").closest(".dv-wrap, .card").classList.toggle(cls, !el.checked));
+  }
   $$(".tab").forEach(t => t.addEventListener("click", () => showView(t.dataset.view)));
-  window.addEventListener("resize", () => { moveInk(); ajustarAlturaDial(); });
+  window.addEventListener("resize", () => { moveInk(); ajustarAlturaDial(); altoModelo(); });
   // v1.10: controles de la Diana (Reproducir, historial, Fantasmas, Estela) y lienzo estrecho en móvil
   DianaDibujo.conectar(dianaUI, () => state.past.length, renderTarget);
   let anchoDiana = $("#target")?.parentElement?.clientWidth || 0;

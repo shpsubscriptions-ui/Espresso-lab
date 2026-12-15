@@ -49,7 +49,7 @@
   /* =========================== 1. config =========================== */
   const config = {
     APP_NAME: "Espresso Lab",
-    VERSION: "1.12.0-movil",
+    VERSION: "1.13.1-movil",
     NUMERO_ALTO_ES_GRUESO: true,
     PASO_MOLIENDA: 1,
     MAX_PASOS_POR_CAMBIO: 4,
@@ -66,7 +66,7 @@
     T_PRIMERAS_GOTAS: 6,         // s hasta que empieza a caer café (para estimar cuándo cortar)
     RATIO_MIN_CORTE: 1.3,        // nunca recomendar cortar por debajo de este ratio
     MIN_CORTE_G: 2,              // un corte debe quitar al menos estos gramos
-    DOSIS_CESTA: [16, 19], DOSIS_PREFERIDA: [17,19], DOSIS_HABITUAL:18,
+    DOSIS_CESTA: [16, 21], DOSIS_PREFERIDA: [17,19], DOSIS_HABITUAL:18, DOSIS_ALTA_G: 20,   // v1.13
     PRIORIZAR_AHORRO:true, PREFERIR_MANTENER_MOLIENDA:true,
     PRIMERAS_GOTAS_MIN:8, PRIMERAS_GOTAS_MAX:12, MIN_SHOTS_MOLIENDA_VALIDADA:3,
     CAFE_FRESCO_DIAS: 4,
@@ -86,6 +86,9 @@
     LIMITES: { dosis: [5, 30], peso: [5, 120], tiempo: [5, 90] },
     // Diana evolutiva (v1.10): igual que DIANA_* de core/config.py del PC.
     DIANA: {
+      RELAJA_ANCLA: 0.5,    // v1.13: la teórica pesa PESO_ANCLA / (1 + 0,5·n)
+      LIMITE_POR_SHOT: 0.5, // v1.13: el límite crece 0,5 por shot bueno…
+      LIMITE_MAX: 4,        // …hasta 4
       PESO_ANCLA: 3,        // la teórica cuenta como 3 shots buenos (mismo «prior» que ¿Qué buscas?)
       DECAIMIENTO: 0.85,    // cada shot bueno anterior pesa ×0,85 respecto al siguiente (el último, entero)
       PESO_GUSTO_5: 1.5,    // un shot con gusto 5 pesa 1,5; con gusto 4, 1
@@ -522,7 +525,7 @@
           `${motivo} Con ${g(dosis)} g la pastilla queda fina para la cesta (${g(dMin)}-${g(dMax)} g) y el agua abre caminos con facilidad. No es un problema de molienda.`,
           receta(mol, nueva, pesoPrevisto(nueva), tiempo + segG * (nueva - dosis)));
       }
-      const pasos = [shot.grumos === "muchos" ? "distribuye con WDT (aguja) hasta deshacer los grumos" : "distribuye con WDT",
+      const pasos = ["distribuye con WDT (aguja)",
         "nivela antes de compactar y aprieta recto", "cesta limpia y seca antes de dosificar"];
       if (carga === "alta")
         avisos.push(`La cesta va cerca de su máximo (${g(dosis)} de ${g(dMax)} g): si se repite, prueba 0,5 g menos.`);
@@ -546,16 +549,19 @@
       const carga=cargaCesta(dosis),rapido=["rapido","muy_rapido"].includes(nivel);
       let pasos=["ahogado","muy_rapido"].includes(nivel)?2:1;
       if(shot.transicion&&!shot.purgado)pasos=1;
-      if(rapido&&carga==="baja"&&dosis+1<=dMax)
-        return rec("Flujo demasiado rápido",`Sube la dosis: ${g(dosis)} g → ${g(dosis+1)} g.`,
-          "La cesta lleva poca dosis para el flujo observado.",receta(mol,dosis+1,pesoPrevisto(dosis+1),tiempo+segG));
-      if(!rapido&&carga==="alta"&&shot.grumos!=="muchos"&&dosis-1>=dMin)
-        return rec("Flujo demasiado lento",`Baja la dosis: ${g(dosis)} g → ${g(dosis-1)} g.`,
-          "La cesta está muy cargada; reducir la dosis puede disminuir la resistencia.",
-          receta(mol,dosis-1,pesoPrevisto(dosis-1),tiempo-segG));
+      // v1.13: la RAPIDEZ se arregla con la molienda. La dosis solo si está fuera de lo normal.
+      const habitual=Math.min(Math.max(config.DOSIS_HABITUAL,dMin),dMax);
+      if(rapido&&dosis<config.DOSIS_PREFERIDA[0]&&habitual>dosis)
+        return rec("Flujo demasiado rápido",`Sube la dosis: ${g(dosis)} g → ${g(habitual)} g.`,
+          `Con ${g(dosis)} g la cesta lleva poco café para el flujo observado.`,
+          receta(mol,habitual,pesoPrevisto(habitual),tiempo+segG*(habitual-dosis)));
+      if(!rapido&&dosis>=config.DOSIS_ALTA_G&&habitual<dosis)
+        return rec("Flujo demasiado lento",`Baja la dosis: ${g(dosis)} g → ${g(habitual)} g.`,
+          `Con ${g(dosis)} g la cesta va muy cargada: volver a ${g(habitual)} g reduce la resistencia.`,
+          receta(mol,habitual,pesoPrevisto(habitual),tiempo-segG*(dosis-habitual)));
       const dir=rapido?"fino":"grueso",delta=pasos*config.PASO_MOLIENDA*((dir==="fino")===config.NUMERO_ALTO_ES_GRUESO?-1:1);
       let motivo=rapido?"Sale demasiado rápido: falta resistencia.":"El agua encuentra demasiada resistencia incluso con esta dosis.";
-      if(shot.grumos==="muchos")motivo+=" Los grumos son una pista, no una prueba; usa WDT.";
+      if(!rapido)motivo+=` Con ${g(dosis)} g, bajar la dosis apenas cambiaría el flujo.`;
       return rec("Flujo "+nivel.replace("_"," "),`Molienda más ${rapido?"fina":"gruesa"}: ${g(mol)} → ${g(mol+delta)}.`,
         motivo,receta(mol+delta,dosis,peso,tiempo+(rapido?-2:2)*pasos));
     }
@@ -925,22 +931,37 @@
     if (!(perfil in config.PERFILES)) throw new ApiError(422, `Perfil desconocido: ${perfil}`);
     const esBueno = DianaCalc.esBueno;
     const base = cafe ? shots.filter(s => s.cafe === cafe) : tueste ? shots.filter(s => s.tueste === tueste) : [...shots];
-    let est;
-    if (cafe) {
-      const buenos = base.filter(s => esBueno(s, perfil));
-      est = buenos.length ? estimacionResultados(buenos, perfil, cafe)
-        : base.length ? estimacionModelo(base, perfil, cafe) : estimacionTeorica(perfil, "Medio");
-    } else {
-      const porCafe = new Map();
-      base.forEach(s => { if (esBueno(s, perfil)) { if (!porCafe.has(s.cafe)) porCafe.set(s.cafe, []); porCafe.get(s.cafe).push(s); } });
-      let mejor = null;
-      for (const [c, b] of porCafe) {
-        const e = estimacionResultados(b, perfil, c);
-        if (!mejor || e._peso_total > mejor._peso_total || (e._peso_total === mejor._peso_total && e.gusto > mejor.gusto)) mejor = e;
-      }
-      est = mejor || estimacionTeorica(perfil, tueste || (base.length ? base[base.length - 1].tueste : "Medio"));
+    // --- v1.13 · arriba, la PREDICCIÓN del modelo para ese café y perfil ---
+    let cafePred = cafe;
+    if (!cafePred && base.length) {
+      const cuenta = new Map();
+      for (const s of base) { const [b, n] = cuenta.get(s.cafe) || [0, 0]; cuenta.set(s.cafe, [b + (esBueno(s, perfil) ? 1 : 0), n + 1]); }
+      let mejorC = null;
+      for (const [c, v] of cuenta) if (!mejorC || v[0] > cuenta.get(mejorC)[0] || (v[0] === cuenta.get(mejorC)[0] && v[1] > cuenta.get(mejorC)[1])) mejorC = c;
+      cafePred = mejorC;
     }
-    delete est._peso_total;
+    const delCafe = cafePred ? base.filter(s => s.cafe === cafePred) : [];
+    const pred = delCafe.length ? prediccionV113(shots, delCafe, perfil, cafePred) : null;
+    let est, exp = null;
+    if (pred) [est, exp] = pred;
+    else if (delCafe.length) { est = estimacionModelo(delCafe, perfil, cafePred); est.origen = "reglas"; }
+    else est = estimacionTeorica(perfil, tueste || (base.length ? base[base.length - 1].tueste : "Medio"));
+    // --- tu mejor receta REAL de ese perfil (referencia) ---
+    let mejorReal = null, clMejor = null;
+    delCafe.forEach((s, i) => {
+      if (!esBueno(s, perfil)) return;
+      const k = [+s.gusto || 0, i];
+      if (!clMejor || k[0] > clMejor[0] || (k[0] === clMejor[0] && k[1] > clMejor[1])) { clMejor = k; mejorReal = s; }
+    });
+    let mejor = null;
+    if (mejorReal) {
+      const s = mejorReal;
+      mejor = { cafe: s.cafe, fecha: s.fecha, molienda: s.molienda, dosis: s.dosis, peso: s.peso, tiempo: round(s.tiempo),
+        ratio: round(ratio(s), 2), corte: !!s.corte_manual, gusto: Math.trunc(+s.gusto || 0), notas: notasLista(s),
+        perfil_buscado: s.perfil, es_perfil: true };
+      mejor.repite = !!(est.margen_t && est.molienda !== null && est.molienda !== undefined && !!s.corte_manual === !!est.corte
+        && Math.abs(s.tiempo - est.tiempo) <= est.margen_t && Math.abs(s.peso - est.peso) <= est.margen_p);
+    }
     const validos = base.map((s, i) => [i, s]).filter(([, s]) => Math.trunc(+s.gusto || 0) >= 4 && esLimpio(s) && buenFlujo(s));
     const clave = ([i, s]) => [esBueno(s, perfil) ? 1 : 0, +s.gusto || 0, i];
     validos.sort((x, y) => { const a = clave(x), b = clave(y); return (b[0] - a[0]) || (b[1] - a[1]) || (b[2] - a[2]); });
@@ -948,8 +969,43 @@
       cafe: s.cafe, fecha: s.fecha, molienda: s.molienda, dosis: s.dosis, peso: s.peso, tiempo: round(s.tiempo),
       ratio: round(ratio(s), 2), corte: !!s.corte_manual, gusto: Math.trunc(+s.gusto || 0), notas: notasLista(s),
       perfil_buscado: s.perfil, es_perfil: esBueno(s, perfil) }));
-    return { perfil, cafe, estimacion: est, otras, n_otras: validos.length,
+    return { perfil, cafe, estimacion: est, mejor_real: mejor, experimento: exp, otras, n_otras: validos.length,
       n_perfil: validos.filter(([, s]) => esBueno(s, perfil)).length };
+  }
+
+  /* v1.13 · como contexto_modelo() y _prediccion_v113() de recomendador.py (modelo en modelo-calc.js) */
+  function contextoModelo(shots, delCafe, perfil, cafe) {
+    const cafes = [...new Set(shots.map(s => s.cafe))], ns = shots.map(ModeloCalc.normalizar);
+    const m = ModeloCalc.ajustar(ns, cafes, config.NUMERO_ALTO_ES_GRUESO);
+    const teo = objetivos(delCafe[delCafe.length - 1].tueste, perfil);
+    const d = DianaCalc.evolutiva(delCafe, teo, perfil), obj = DianaCalc.objetivoEfectivo(teo, d);
+    const ctx = { cafe, perfil, nsCafe: ns.filter(x => x.cafe === cafe),
+      semi: { ht: (teo.t_max - teo.t_min) / 2, hr: (teo.ratio_max - teo.ratio_min) / 2 },
+      volumetrico: config.MODO_MAQUINA === "volumetrico", tgt: { t: obj.t_obj, r: obj.ratio_obj },
+      molRef: +delCafe[delCafe.length - 1].molienda, paso: +config.PASO_MOLIENDA, pasoDosis: +config.PASO_DOSIS,
+      cesta: config.DOSIS_CESTA.map(Number), habitual: +config.DOSIS_HABITUAL, puedeCortar: !!config.PUEDO_CORTAR };
+    return [m, ctx, teo, d, obj];
+  }
+  const redondeoReceta = x => ({ molienda: round(x.molienda, 2), dosis: round(x.dosis, 2), peso: round(x.peso, 1),
+    ratio: round(x.ratio, 2), tiempo: round(x.tiempo), corte: !!x.corte, gusto_esperado: round(x.gusto, 1), gusto_u: round(x.gusto_u, 1) });
+  function prediccionV113(shots, delCafe, perfil, cafe) {
+    const [m, ctx, teo, d, obj] = contextoModelo(shots, delCafe, perfil, cafe);
+    if (!m.listo) return null;
+    const rec = ModeloCalc.receta(m, ctx);
+    if (!rec) return null;
+    const a = d.actual, lejos = !!obj.personal && Math.hypot(a.u, a.v) > 1;
+    let exp = ModeloCalc.experimento(m, ctx, rec, { t: teo.t_obj, r: teo.ratio_obj }, lejos);
+    const que = perfil === "Equilibrado" ? "un shot equilibrado" : perfil.toLowerCase();
+    const c = (x, n) => x.toFixed(n).replace(".", ",");
+    const fuente = obj.personal ? `tu diana (${d.buenos} shots buenos): 1:${c(ctx.tgt.r, 2)} en ${round(ctx.tgt.t)} s`
+      : `la diana teórica para ${que} (tienes ${d.buenos} de ${DianaCalc.DIANA.MIN_SHOTS} shots buenos para usar la tuya)`;
+    const est = Object.assign(redondeoReceta(rec), { origen: "modelo", cafe, margen_t: round(m.et, 1), margen_p: round(m.ep, 1),
+      diana: obj.personal ? "tuya" : "teorica", buenos: d.buenos, lejos,
+      confianza: d.evidencia === "sin datos" ? "baja" : d.evidencia, n: m.n,
+      explicacion: `Predicción del modelo: apunta a ${fuente}. Tu molino (${m.n} shots): ${c(Math.abs(m.b), 1)} s por número; margen real ± ${c(m.et, 1)} s.` });
+    if (exp) exp = Object.assign(redondeoReceta(exp), { palanca: exp.palanca, tipo: exp.tipo,
+      de: exp.de === null ? null : round(exp.de, 2), a: exp.a === null ? null : round(exp.a, 2) });
+    return [est, exp];
   }
 
   /* =========================== 7. rutas /api =========================== */
@@ -1059,6 +1115,7 @@
   function rutas(metodo, ruta, q, body) {
     if (metodo === "GET" && ruta === "/api/meta") return {
       app: config.APP_NAME, version: config.VERSION, tuestes: Object.keys(config.TUESTES), perfiles: config.PERFILES,
+      tuestes_rangos: config.TUESTES,
       notas: config.NOTAS, defectos: config.DEFECTOS, dosis_cesta: [...config.DOSIS_CESTA],
       numero_alto_es_grueso: config.NUMERO_ALTO_ES_GRUESO, paso_molienda: config.PASO_MOLIENDA, modo_maquina: config.MODO_MAQUINA,
       puedo_cortar: config.PUEDO_CORTAR, primeras_gotas_defecto: config.PRIMERAS_GOTAS_DEFECTO_S,

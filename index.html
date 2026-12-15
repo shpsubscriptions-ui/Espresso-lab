@@ -9,11 +9,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Espresso Lab">
-  <meta name="espresso-version" content="1.12.0">
+  <meta name="espresso-version" content="1.13.1">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=1.12.0">
+  <link rel="stylesheet" href="styles.css?v=1.13.1">
 </head>
 <body>
 <div class="ambient" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="grain"></span></div>
@@ -35,6 +35,7 @@
     <button class="tab" data-view="buscar" role="tab" type="button"><span class="lg-txt">¿Qué buscas?</span><span class="sm-txt">Buscar</span></button>
     <button class="tab" data-view="hist" role="tab" type="button">Historial</button>
     <button class="tab" data-view="cal" role="tab" type="button"><span class="lg-txt">Calibración</span><span class="sm-txt">Molino</span></button>
+    <button class="tab" data-view="modelo" role="tab" type="button"><span class="lg-txt">El modelo</span><span class="sm-txt">Modelo</span></button>
     <button class="tab" data-view="ajustes" role="tab" type="button" aria-label="Ajustes">
       <svg class="gear" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="tab-txt">Ajustes</span>
     </button>
@@ -112,6 +113,10 @@
           <label class="switch"><input type="checkbox" id="transicion"><span class="track"></span>Primer shot tras cambiar molienda</label>
           <label class="switch"><input type="checkbox" id="purgado"><span class="track"></span>Purgué el molino tras cambiar</label>
         </div>
+        <div class="trans-row" id="transRow" hidden>
+          <label for="molAnterior">Vienes de</label><input id="molAnterior" inputmode="decimal" placeholder="—">
+          <span id="transTxt"></span>
+        </div>
         <div class="instruments">
           <div class="inst" data-key="molienda">
             <span class="inst-l">Molienda</span>
@@ -125,10 +130,6 @@
               <input id="dosis" inputmode="decimal" placeholder="—"><button class="stp" data-d="1" type="button" aria-label="Más">+</button></div>
             <span class="inst-u">g café molido</span>
           </div>
-        </div>
-        <div class="field grind-field">
-          <span class="lbl">Cómo es el café molido</span>
-          <div class="chips obs" id="grumosChoice"></div>
         </div>
 
         <div class="sub-h"><span>Extracción</span></div>
@@ -156,9 +157,6 @@
               </div>
             </div>
           </div>
-        </div>
-        <div class="field">
-          <span class="lbl">Color final</span><div class="chips obs" id="colorChoice"></div>
         </div>
         <div class="instruments one">
           <div class="inst" data-key="peso">
@@ -291,6 +289,8 @@
           <button class="btn primary" id="dvPlay" type="button">Reproducir</button>
           <div class="dv-hist"><span id="dvHist">Historial</span><input type="range" id="dvSlider" min="0" max="0" step="1" value="0" aria-label="Shots del historial que se muestran"></div>
           <div class="dv-switches">
+            <label class="switch"><input type="checkbox" id="dvTeoSw" checked><span class="track"></span>Teórica</label>
+            <label class="switch hielo"><input type="checkbox" id="dvMiaSw" checked><span class="track"></span>Mía</label>
             <label class="switch"><input type="checkbox" id="dvGhosts" checked><span class="track"></span>Fantasmas</label>
             <label class="switch"><input type="checkbox" id="dvTrail" checked><span class="track"></span>Estela</label>
           </div>
@@ -365,6 +365,11 @@
 </section>
 
 <!-- =============================== AJUSTES =============================== -->
+<!-- v1.13: cómo piensa la app (página interactiva) -->
+<section id="view-modelo" class="view">
+  <iframe id="modeloFrame" class="modelo-frame" title="El modelo: cómo piensa Espresso Lab"></iframe>
+</section>
+
 <section id="view-ajustes" class="view">
   <div class="set-grid">
     <div class="set-col">
@@ -502,10 +507,11 @@
 </div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="diana-calc.js?v=1.12.0"></script>
-<script src="diana-dibujo.js?v=1.12.0"></script>
-<script src="datos-locales.js?v=1.12.0"></script>
-<script src="app.js?v=1.12.0"></script>
-<script src="movil.js?v=1.12.0"></script>
+<script src="diana-calc.js?v=1.13.1"></script>
+<script src="diana-dibujo.js?v=1.13.1"></script>
+<script src="modelo-calc.js?v=1.13.1"></script>
+<script src="datos-locales.js?v=1.13.1"></script>
+<script src="app.js?v=1.13.1"></script>
+<script src="movil.js?v=1.13.1"></script>
 </body>
 </html>

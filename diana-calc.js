@@ -8,6 +8,9 @@
     PESO_ANCLA: 3,        // la teórica cuenta como 3 shots buenos (mismo «prior» que ¿Qué buscas?)
     DECAIMIENTO: 0.85,    // cada shot bueno anterior pesa ×0,85 respecto al siguiente (el último, entero)
     PESO_GUSTO_5: 1.5,    // un shot con gusto 5 pesa 1,5; con gusto 4, 1
+    RELAJA_ANCLA: 0.5,    // v1.13: la teórica pesa PESO_ANCLA / (1 + 0,5·n) con n shots buenos
+    LIMITE_POR_SHOT: 0.5, // v1.13: el límite del centro crece 0,5 por shot bueno…
+    LIMITE_MAX: 4,        // …hasta 4 semiejes
     LIMITE_CENTRO: 1.5,   // el centro no se aleja más de 1,5 semiejes teóricos en cada eje
     RADIO_MIN: 0.45,      // la diana nunca baja del 45 % del tamaño de la teórica
     MIN_SHOTS: 3,         // desde 3 shots buenos, distancia y diagnóstico se miden con tu diana
@@ -67,10 +70,11 @@
       const w = ((+s.gusto >= 5) ? DIANA.PESO_GUSTO_5 : 1) * Math.pow(DIANA.DECAIMIENTO, n - 1 - i);
       sw += w; su += w * (s.tiempo - obj.t_obj) / hu; sv += w * (ratioDe(s) - obj.ratio_obj) / hv;
     });
-    const L = DIANA.LIMITE_CENTRO;
-    const u = clamp(su / (DIANA.PESO_ANCLA + sw), -L, L), v = clamp(sv / (DIANA.PESO_ANCLA + sw), -L, L);
+    const ancla = DIANA.PESO_ANCLA / (1 + DIANA.RELAJA_ANCLA * n);
+    const L = Math.min(DIANA.LIMITE_MAX, DIANA.LIMITE_CENTRO + DIANA.LIMITE_POR_SHOT * n);
+    const u = clamp(su / (ancla + sw), -L, L), v = clamp(sv / (ancla + sw), -L, L);
     const f = Math.max(DIANA.RADIO_MIN, 1 / Math.sqrt(1 + sw / DIANA.PESO_ANCLA));
-    return { u, v, factor: f, peso: sw, n, t: obj.t_obj + u * hu, ratio: obj.ratio_obj + v * hv,
+    return { u, v, factor: f, peso: sw, n, ancla, limite: L, t: obj.t_obj + u * hu, ratio: obj.ratio_obj + v * hv,
              semi_t: hu * f, semi_ratio: hv * f };
   }
 

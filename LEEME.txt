@@ -1,15 +1,27 @@
-ESPRESSO LAB MÓVIL v1.12.0-movil
-Misma lógica que el PC 1.12.0. Novedades de esta versión:
-  - Receta recomendada (pantalla Objetivo) y ¿Qué buscas? muestran lo mismo: arriba la mejor receta
-    ESTIMADA para lo que buscas con ese café (media de los shots en los que lo notaste y te gustaron
-    4–5/5; si aún no hay, la estimación del modelo) con botón Cargar; debajo «Otras recetas que
-    funcionaron»: cada shot de 4/5 o 5/5 de ese café, de cualquier perfil, indicando cuál, con Cargar.
-  - Receta › Extracción: Chorro arriba, después infusión y extracción, y Color final debajo.
-  - Se quita la línea de análisis en vivo que había en la pantalla Receta (encima de Atrás / Cata).
+ESPRESSO LAB MÓVIL v1.13.1-movil
+Misma lógica que el PC 1.13.1. Novedades de esta versión (1.13.1):
+ - Pestaña «El modelo» rediseñada: 7 pasos con su valor en vivo; en cada paso el
+   resultado queda fijo arriba y los mandos debajo, para ver el efecto al tocarlos.
+   Gráficos al tamaño de la pantalla, sin textos montados ni datos que se salen.
+ - Modelo más estable con pocos shots (parte de valores típicos del molino).
+
+Novedades de la 1.13.0:
+  - Receta recomendada (y ¿Qué buscas?): arriba la PREDICCIÓN del modelo aprendido de tus shots
+    (molienda, dosis, líquido y tiempo con su margen, nota esperada). Debajo, tu mejor receta real
+    y un EXPERIMENTO opcional de un solo cambio. Al final, «Otras recetas que funcionaron».
+  - Nueva pestaña «Modelo» (después de Molino): cómo decide la app, interactiva y con tus datos.
+    Las pestañas se desplazan a izquierda y derecha.
+  - Tu diana en azul hielo, con interruptores Teórica / Mía; puede alejarse de la teórica si lo
+    que te gusta está lejos.
+  - Gota a gota o lento: con menos de 20 g, molienda más gruesa; con 20 g o más, bajar a 18 g.
+    Cesta 16–21 g por defecto (si ya la tenías guardada, cámbiala en Ajustes › Mi equipo).
+  - Primer shot tras cambiar molienda: «Vienes de X», editable.
+  - Se quitan Color final y Cómo es el café molido (grumos).
 Lo único propio del móvil: en Ajustes, «Instalar en el móvil» y «Mis datos» (exportar/importar CSV).
 
 ESTA CARPETA ES LA APP COMPLETA (no es una actualización parcial). Contiene:
-  index.html, styles.css, app.js, diana-calc.js, diana-dibujo.js, datos-locales.js, movil.js,
+  index.html, styles.css, app.js, diana-calc.js, diana-dibujo.js, modelo-calc.js, modelo-pagina.js,
+  modelo-ui.js, modelo.html, datos-locales.js, movil.js,
   sw.js, manifest.webmanifest, icons/ (3 imágenes) y este LEEME.txt
 
 CÓMO PUBLICARLA
@@ -20,7 +32,7 @@ CÓMO PUBLICARLA
    Commit changes.
 4. Espera 1-2 minutos a que GitHub Pages publique (pestaña Actions en verde).
 5. En el móvil, abre la app con conexión, ciérrala del todo y vuelve a abrirla.
-   Debe poner v1.12.0-movil en la cabecera. Tus shots siguen ahí (se guardan en el teléfono).
+   Debe poner v1.13.1-movil en la cabecera. Tus shots siguen ahí (se guardan en el teléfono).
 6. Si aparece el aviso rojo «Archivos de versiones distintas», el teléfono aún tiene algún archivo
    antiguo: espera un par de minutos y vuelve a abrirla. Si sigue: exporta tus datos, borra la app
    de la pantalla de inicio, ábrela de nuevo en Safari/Chrome y vuelve a añadirla. Si hiciera falta,
