@@ -826,12 +826,6 @@ body.wizard.en-dial .wz-nav { display: grid; gap: 8px; position: fixed; left: 0;
 .wz-btns .btn { justify-content: center; padding: 14px 12px; }
 .wz-btns .btn:disabled { opacity: .35; }
 .wz-btns .btn.primary.save { box-shadow: 0 8px 24px -8px var(--accent); }
-.wz-live { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 14px; text-align: left;
-  border: 1px solid var(--line-2); background: var(--card-solid); color: var(--text); font-size: .84rem; }
-.wz-live[hidden] { display: none; }
-.wz-live .badge { flex: none; font-size: .68rem; }
-.wz-live span:not(.badge) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.wz-live b { color: var(--accent); font-size: 1.2rem; line-height: 1; }
 body.wizard .toasts { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 76px); }
 
 /* Diana (móvil): leyenda plegada detrás de una flecha */
@@ -847,3 +841,18 @@ body.wizard .toasts { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 76px
   body.wizard #view-dial .card[data-paso] { transition: none; }
 }
 body.wizard #saveBtn { display: none; }   /* se guarda desde la barra inferior */
+
+/* v1.12 · Panel común «Receta recomendada» (Dial-in) y «¿Qué buscas?» */
+.card.reco.hero { min-height: 0; }
+.reco .hero-btns { margin-top: 16px; }
+.otras-hint { margin: -4px 0 10px; }
+.ptags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.ptag { display: inline-flex; align-items: center; gap: 5px; font-size: .68rem; font-weight: 650; padding: 2px 8px; border-radius: 99px;
+        color: var(--text); background: color-mix(in srgb, var(--c, var(--muted)) 16%, transparent); border: 1px solid color-mix(in srgb, var(--c, var(--muted)) 40%, transparent); }
+.ptag i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.ptag.none { color: var(--muted); }
+.alt.match { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.gusto-tag { font-family: var(--font-d); font-weight: 700; font-size: .85rem; padding: 3px 9px; border-radius: 99px; }
+.gusto-tag.g5 { color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); }
+.gusto-tag.g4 { color: var(--mid); background: color-mix(in srgb, var(--mid) 15%, transparent); }
+@media (max-width: 560px) { .alt { grid-template-columns: 1fr auto; } .alt .btn { grid-column: 1 / -1; } }

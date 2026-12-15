@@ -292,8 +292,14 @@ function buildControls() {
   });
 
   $("#recoBody").addEventListener("click", e => {
-    if (e.target.closest("#recoApply")) aplicarReceta("prediccion");
-    else if (e.target.closest("#recoApplyBest")) aplicarReceta("mejor");
+    const b = e.target.closest("button[data-pan]");
+    const p = state.reco && state.reco.panel;
+    if (!b || !p) return;
+    if (b.dataset.pan === "est") aplicarReceta(p.estimacion, "Receta estimada cargada");
+    else {
+      const x = p.otras[Number(b.dataset.pan)];
+      aplicarReceta(x, `Receta cargada (${x.gusto}/5 · ${perfilesTxt(x)})`);
+    }
   });
   $("#saveBtn").addEventListener("click", guardar);
   $("#applyBtn").addEventListener("click", usarSugerencia);
@@ -644,78 +650,80 @@ async function cargarReco() {
   renderReco();
 }
 
-/* v1.11 · Dos bloques: arriba la PREDICCIÓN para «Hoy busco» (receta para dar en el centro de la
-   diana) y debajo, en pequeño, la MEJOR receta que ha salido hasta ahora. Cada una con su botón.
-   Si son la misma receta se muestra solo una. */
-const CONF_TXT = { alta: "confianza alta", media: "confianza media", baja: "confianza baja", estimacion: "estimación" };
+/* v1.12 · Panel común de Dial-in › «Receta recomendada» y de «¿Qué buscas?» (core/recomendador.py ·
+   panel_recetas). Arriba, la mejor receta ESTIMADA para el perfil y el café; debajo, «Otras recetas que
+   funcionaron»: shots de 4/5 o 5/5 de ese café, del perfil elegido y de otros (se dice cuál). */
+const ORIGEN_TXT = { resultados: "Mejor receta estimada", modelo: "Estimación del modelo", teorica: "Estimación" };
+const ORIGEN_K = { resultados: "según tus resultados", modelo: "aún sin resultados de este perfil", teorica: "sin shots todavía" };
+const ICONO_CARGAR = `<svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>`;
 
-function recoReceta(x, vol) {
-  const humedo = x.corte
-    ? `<div class="nx chg"><small>Cortar a</small><b>≈ ${fmt(x.peso, 0)} g</b></div>`
-    : `<div class="nx"><small>${vol ? "Peso húmedo ≈" : "Peso húmedo"}</small><b>${fmt(x.peso, 0)} g</b></div>`;
-  return `<div class="next reco-items">
-      <div class="nx"><small>Molienda</small><b>${fmt(x.molienda, 2)}</b></div>
-      <div class="nx"><small>Peso seco</small><b>${fmt(x.dosis)} g</b></div>
-      ${humedo}
-      <div class="nx"><small>Ratio</small><b>1:${Number(x.ratio).toFixed(2)}</b></div>
-      <div class="nx"><small>${x.corte ? "Cortar hacia" : "Tiempo"}</small><b>~${fmt(x.tiempo, 0)} s</b></div>
-    </div>`;
+function perfilesTxt(x) {
+  return x.notas.length ? x.notas.join(", ") : x.perfil_buscado === "Equilibrado" ? "Equilibrado" : "sin nota marcada";
 }
-/* Una línea: 10 · 18 g → 34 g · 1:1.89 · ~30 s */
-function recoLinea(x) {
-  return `${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g → ${x.corte ? "✂ " : ""}${fmt(x.peso, 0)} g · 1:${Number(x.ratio).toFixed(2)} · ~${fmt(x.tiempo, 0)} s`;
+function tagsPerfil(x) {
+  const ps = x.notas.length ? x.notas : [x.perfil_buscado === "Equilibrado" ? "Equilibrado" : null];
+  return ps.map(p => p ? `<span class="ptag" style="--c:${color(p)}"><i></i>${esc(p)}</span>`
+                       : `<span class="ptag none">sin nota marcada</span>`).join("");
+}
+
+function panelHero(p, { conCafe = false, boton = "Cargar" } = {}) {
+  const e = p.estimacion;
+  const quiere = p.perfil === "Equilibrado" ? "un shot equilibrado" : minus(p.perfil);
+  const tiene = e.molienda !== null && e.molienda !== undefined;
+  const conf = e.confianza === "estimacion" ? "estimación" : "confianza " + e.confianza;
+  const rec = tiene
+    ? `<div class="bres-rec">Molienda <span>${fmt(e.molienda, 2)}</span> · <span>${fmt(e.dosis)} g</span>${e.corte ? ` · <span>${textoCorte(e.peso, e.tiempo)}</span>` : ""}</div>
+       <p class="bres-sub">${e.corte ? `Cortándolo a mano: ≈ ${fmt(e.peso, 0)} g en ~${e.tiempo} s` : `${esVolumetrico() ? "Saldrá" : "Para en"} ≈ ${fmt(e.peso, 0)} g en ~${e.tiempo} s`} · ratio 1:${Number(e.ratio).toFixed(2)}</p>`
+    : `<div class="bres-rec">Ratio <span>1:${e.ratio}</span> · ~<span>${e.tiempo} s</span></div>`;
+  const facts = e.origen === "resultados" ? `<div class="facts">
+      <span class="fact"><b>${fmt(e.gusto, 1)}/5</b>te gustó de media</span>
+      <span class="fact"><b>${e.n}</b>${e.n === 1 ? "shot" : "shots"} de este perfil</span>
+    </div>` : "";
+  return `<div class="hero-top"><span class="badge ${e.origen === "resultados" ? "good" : "est"}">${ORIGEN_TXT[e.origen]} para ${esc(quiere)}</span>
+      <span class="conf ${e.confianza}">${conf}</span></div>
+    <p class="hero-k">${conCafe && e.cafe ? esc(e.cafe) + " · " : ""}${ORIGEN_K[e.origen]}</p>
+    ${rec}${facts}
+    <p class="hero-why">${esc(e.explicacion)}</p>
+    ${tiene ? `<div class="hero-btns"><button type="button" class="btn primary" data-pan="est">${ICONO_CARGAR}${boton}</button></div>` : ""}`;
+}
+
+function panelOtrasHint(p) {
+  const quiere = p.perfil === "Equilibrado" ? "equilibrado" : minus(p.perfil);
+  return `${p.n_otras} ${p.n_otras === 1 ? "shot" : "shots"} de 4/5 o 5/5 · ${p.n_perfil} de ${esc(quiere)}` +
+    (p.n_otras > p.otras.length ? ` · se muestran ${p.otras.length}` : "");
+}
+function panelOtras(p, { conCafe = false } = {}) {
+  if (!p.otras.length) return `<p class="reco-msg">Aún no hay shots de 4/5 o 5/5${p.cafe ? " de este café" : ""}.</p>`;
+  return `<div class="alts">` + p.otras.map((x, i) => `<div class="alt${x.es_perfil ? " match" : ""}">
+      <div><div class="ptags">${tagsPerfil(x)}</div>
+        <b>${conCafe ? esc(x.cafe) + " · " : ""}Molienda ${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g${x.corte ? " · ✂ corte" : ""}</b><br>
+        <span>${x.corte ? "cortado a " : ""}≈ ${fmt(x.peso, 0)} g en ~${x.tiempo} s · 1:${Number(x.ratio).toFixed(2)} · ${esc((x.fecha || "").slice(0, 10))}</span></div>
+      <span class="gusto-tag g${x.gusto}">${x.gusto}/5</span>
+      <button type="button" class="btn ghost small" data-pan="${i}">Cargar</button></div>`).join("") + `</div>`;
 }
 
 function renderReco() {
-  const r = state.reco, el = $("#recoBody"), f = state.form;
+  const r = state.reco, el = $("#recoBody"), f = state.form, card = $("#recoCard");
   const busca = f.perfil === "Equilibrado" ? "un shot equilibrado" : minus(f.perfil);
-  $("#recoScope").textContent = r && r.ambito === "lote_actual" ? "este lote · " + busca
-    : r && r.ambito === "otros_lotes" ? "lotes anteriores · " + busca : busca;
-  const p = r && r.prediccion, m = r && r.mejor;
-  if (!p && !m) {
-    el.innerHTML = `<p class="reco-msg">${esc(r ? r.mensaje : f.cafe.trim()
+  const p = r && r.panel;
+  $("#recoScope").textContent = p && p.cafe ? `${p.cafe} · ${busca}` : busca;
+  card.classList.toggle("hero", !!p);
+  card.classList.toggle("good", !!p && p.estimacion.origen === "resultados");
+  if (!p) {
+    el.innerHTML = `<p class="reco-msg">${esc(r && r.mensaje ? r.mensaje : f.cafe.trim()
       ? "Café nuevo: cuando guardes shots aparecerá aquí su receta."
       : "Elige un café para ver su receta recomendada.")}</p>`;
     return;
   }
-  const vol = esVolumetrico();
-  let html = "";
-  if (p) {
-    const diana = p.diana === "tuya"
-      ? `Centro de tu diana (${p.buenos} shots buenos)`
-      : `Diana teórica (${p.buenos} de ${DianaCalc.DIANA.MIN_SHOTS} shots buenos para usar la tuya)`;
-    const molino = p.calibrado ? `molino calibrado (${p.n_cal} shots)` : "molino sin calibrar: molienda de tu último shot";
-    html += `<div class="reco-top"><span class="badge good">Recomendación</span>
-        <span class="conf ${p.confianza}">${CONF_TXT[p.confianza] || esc(p.confianza)}</span></div>
-      ${recoReceta(p, vol)}
-      <p class="reco-sub">${diana} · ${molino}.</p>
-      <div class="hero-btns"><button type="button" class="btn primary small" id="recoApply">
-        <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Aplicar recomendación</button></div>`;
-  }
-  if (m) {
-    const nota = f.perfil !== "Equilibrado" && !m.noto_perfil ? ` · sin ${esc(busca)}` : "";
-    const cuando = m.origen === "datos" ? `${fmt(m.gusto, 1)}/5 · ${m.n} ${m.n === 1 ? "shot" : "shots"}`
-      : `${m.gusto}/5${m.fecha ? " · " + esc(m.fecha.slice(0, 10)) : ""}${nota}`;
-    if (p && r.coincide) {
-      html += `<div class="reco-best same"><span>✓ Coincide con tu mejor receta hasta ahora (${cuando}).</span></div>`;
-    } else if (p) {
-      html += `<div class="reco-best"><div class="rb-txt"><small>Mejor hasta ahora · ${cuando}</small>
-          <span>${recoLinea(m)}</span></div>
-        <button type="button" class="btn ghost small" id="recoApplyBest">Aplicar</button></div>`;
-    } else {
-      html += `<div class="reco-top"><span class="badge best-shot">Mejor hasta ahora</span></div>${recoReceta(m, vol)}
-        <p class="reco-sub">${cuando}.</p>
-        <div class="hero-btns"><button type="button" class="btn primary small" id="recoApplyBest">
-          <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Aplicar</button></div>`;
-    }
-  }
-  el.innerHTML = html;
+  el.innerHTML = panelHero(p) +
+    `<div class="sub-h"><span>Otras recetas que funcionaron</span></div>
+     <p class="reco-sub otras-hint">${panelOtrasHint(p)}</p>` + panelOtras(p);
 }
 
-/* Rellena la Parte 3 con la receta elegida («prediccion» o «mejor»): molienda, peso seco, peso
-   húmedo objetivo y el corte si lo hay. No toca el diagnóstico (café molido, chorro, color) ni la cata. */
-function aplicarReceta(cual = "prediccion") {
-  const r = state.reco && state.reco[cual], f = state.form;
+/* Rellena la Parte 3 con una receta del panel (la estimada o una de «Otras recetas»): molienda,
+   peso seco, peso húmedo objetivo y el corte si lo hay. No toca «Hoy busco», el diagnóstico ni la cata. */
+function aplicarReceta(r, que = "Receta cargada") {
+  const f = state.form;
   if (!r || r.molienda === null || r.molienda === undefined) return;
   const nuevos = { molienda: fmt(r.molienda, 2), dosis: fmt(r.dosis, 2), peso: fmt(r.peso, 1) };
   const cambiados = Object.keys(nuevos).filter(k => String(f[k]) !== nuevos[k]);
@@ -724,7 +732,6 @@ function aplicarReceta(cual = "prediccion") {
   syncUI();
   onFormChange("molienda");
   cambiados.forEach(k => { const el = $(`.inst[data-key="${k}"]`); el.classList.remove("changed"); void el.offsetWidth; el.classList.add("changed"); });
-  const que = cual === "mejor" ? "Mejor receta aplicada" : "Recomendación aplicada";
   toast(r.corte ? `${que} · ${textoCorte(r.peso, r.tiempo)}` : `${que}: haz el shot y apunta tiempo y cata`);
 }
 
@@ -947,7 +954,7 @@ function cremaBurst(origin) {
 }
 
 /* Carga una receta en Dial-in (desde «¿Qué buscas?» o «Calibración») */
-function cargarEnDial({ cafe, molienda, dosis, objetivo, msg, corte = false }) {
+function cargarEnDial({ cafe, molienda, dosis, peso, objetivo, msg, corte = false }) {
   const f = state.form;
   const c = cafe ? state.cafes.find(x => x.nombre === cafe) : null;
   if (c) {
@@ -957,6 +964,7 @@ function cargarEnDial({ cafe, molienda, dosis, objetivo, msg, corte = false }) {
   }
   if (molienda !== null && molienda !== undefined) f.molienda = fmt(molienda, 2);
   if (dosis !== null && dosis !== undefined) f.dosis = fmt(dosis, 2);
+  if (peso !== null && peso !== undefined) f.peso = fmt(peso, 1);
   if (objetivo) f.perfil = objetivo;
   Object.assign(f, CATA_VACIA, { notas_cata: [], corte_manual: puedeCortar() && !!corte });
   state.analysis = null;
@@ -999,46 +1007,14 @@ async function renderBuscar() {
   const vol = esVolumetrico();
   let html = "";
 
-  if (r.tipo === "datos") {
-    const m = r.recetas[0];
-    html += `<article class="card hero good">
-      <div class="hero-top"><span class="badge good">Mejor receta para ${esc(quiere)}</span><span class="conf ${m.confianza}">confianza ${m.confianza}</span></div>
-      <p class="hero-k">${b.cafe ? "" : esc(m.cafe) + " · "}lo que mejor te ha funcionado</p>
-      <div class="bres-rec">Molienda <span>${fmt(m.molienda, 2)}</span> · <span>${fmt(m.dosis)} g</span>${m.corte ? ` · <span>${textoCorte(m.peso_medio, m.tiempo_medio)}</span>` : ""}</div>
-      <p class="bres-sub">${m.corte ? `Cortándolo a mano: ≈ ${fmt(m.peso_medio, 0)} g en ~${m.tiempo_medio} s` : `Suele salir ≈ ${fmt(m.peso_medio, 0)} g en ~${m.tiempo_medio} s`} · ratio 1:${m.ratio_medio.toFixed(2)}</p>
-      <div class="facts">
-        <span class="fact"><b>${fmt(m.gusto_medio, 1)}/5</b>te gustó de media</span>
-        <span class="fact"><b>${m.n}</b>${m.n === 1 ? "shot" : "shots"} con esta receta</span>
-        <span class="fact"><b>${esc((m.ultima_fecha || "").slice(0, 10) || "—")}</b>último</span>
-      </div>
-      <div class="hero-btns"><button type="button" class="btn primary" id="busLoad" data-i="0">
-        <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Cargar en Dial-in</button></div>
-      ${m.n === 1 ? `<p class="counts" style="margin-top:12px">Solo hay un shot con esta receta: puede ser casualidad. Repítela para confirmarla.</p>` : ""}
+  // v1.12 · Mismos recuadros que Dial-in › «Receta recomendada»
+  const p = r.panel, conCafe = !b.cafe;
+  html += `<article class="card hero ${p.estimacion.origen === "resultados" ? "good" : ""}">
+      ${panelHero(p, { conCafe, boton: "Cargar en Dial-in" })}
+    </article>
+    <article class="card"><header class="card-h"><h2>Otras recetas que funcionaron</h2><span class="hint">${panelOtrasHint(p)}</span></header>
+      ${panelOtras(p, { conCafe })}
     </article>`;
-    if (r.recetas.length > 1) {
-      html += `<article class="card"><header class="card-h"><h2>Otras recetas que funcionaron</h2></header><div class="alts">` +
-        r.recetas.slice(1).map((x, i) => `<div class="alt">
-          <div><b>${b.cafe ? "" : esc(x.cafe) + " · "}Molienda ${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g${x.corte ? " · " + textoCorte(x.peso_medio) : ""}</b><br>
-          <span>≈ ${fmt(x.peso_medio, 0)} g en ~${x.tiempo_medio} s · ${fmt(x.gusto_medio, 1)}/5 · ${x.n} ${x.n === 1 ? "shot" : "shots"}</span></div>
-          <span class="conf ${x.confianza}">${x.confianza}</span>
-          <button type="button" class="btn ghost small" data-i="${i + 1}">Cargar</button></div>`).join("") +
-        `</div></article>`;
-    }
-  } else {
-    const e = r.estimacion;
-    const tiene = e.molienda !== null;
-    html += `<article class="card hero">
-      <div class="hero-top"><span class="badge est">Estimación</span></div>
-      <p class="hero-k">${r.n_base ? `Aún no tienes shots donde notaras ${esc(quiere)} y te gustaran` : "Todavía no hay shots aquí"}</p>
-      ${tiene
-        ? `<div class="bres-rec">Prueba molienda <span>${fmt(e.molienda, 2)}</span> · <span>${fmt(e.dosis)} g</span>${e.corte ? ` · <span>${textoCorte(e.peso_esperado)}</span>` : ""}</div>
-           <p class="bres-sub">${e.corte ? "Cortándolo a mano" : "Espera"} ≈ ${fmt(e.peso_esperado, 0)} g · ~${e.t_obj} s · ratio 1:${e.ratio_obj}</p>`
-        : `<div class="bres-rec">Ratio <span>1:${e.ratio_obj}</span> · ~<span>${e.t_obj} s</span></div>`}
-      <p class="hero-why">${esc(e.explicacion)}</p>
-      ${tiene ? `<div class="hero-btns"><button type="button" class="btn primary" id="busLoad" data-est="1">
-        <svg viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6"/></svg>Probar en Dial-in</button></div>` : ""}
-    </article>`;
-  }
 
   // Comparación: cuándo sale y cuándo no
   if (r.comparacion) {
@@ -1073,23 +1049,18 @@ function bindBuscar() {
   set("#busCafe", "cafe");
   set("#busTueste", "tueste");
   $("#busRes").addEventListener("click", e => {
-    const btn = e.target.closest("button[data-i], button[data-est]");
-    const r = state.busRes;
-    if (!btn || !r) return;
-    if (btn.dataset.est) {
-      const est = r.estimacion;
-      cargarEnDial({ cafe: est.cafe, molienda: est.molienda, dosis: est.dosis, objetivo: r.objetivo, corte: est.corte,
-        msg: { h: `Prueba: molienda ${fmt(est.molienda, 2)} · ${fmt(est.dosis)} g → ${est.corte ? textoCorte(est.peso_esperado) : `≈ ${fmt(est.peso_esperado, 0)} g en ~${est.t_obj} s`}`,
-               p: `Es una estimación para ${minus(r.objetivo)}. Haz el shot y apunta lo que notes.` } });
-      toast("Estimación cargada");
-      return;
-    }
-    const x = r.recetas[Number(btn.dataset.i)];
-    cargarEnDial({ cafe: x.cafe, molienda: x.molienda, dosis: x.dosis, objetivo: r.objetivo, corte: x.corte,
-      msg: { h: `Receta para ${minus(r.objetivo)}: molienda ${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g${x.corte ? " · " + textoCorte(x.peso_medio, x.tiempo_medio) : ""}`,
+    const btn = e.target.closest("button[data-pan]");
+    const r = state.busRes, p = r && r.panel;
+    if (!btn || !p) return;
+    const est = btn.dataset.pan === "est";
+    const x = est ? p.estimacion : p.otras[Number(btn.dataset.pan)];
+    const cafe = x.cafe || state.bus.cafe;
+    const receta = `molienda ${fmt(x.molienda, 2)} · ${fmt(x.dosis)} g → ${x.corte ? textoCorte(x.peso, x.tiempo) : `≈ ${fmt(x.peso, 0)} g en ~${x.tiempo} s`}`;
+    cargarEnDial({ cafe, molienda: x.molienda, dosis: x.dosis, peso: x.peso, objetivo: r.objetivo, corte: x.corte,
+      msg: { h: est ? `Receta estimada para ${minus(r.objetivo)}: ${receta}` : `Receta de ${x.gusto}/5 (${perfilesTxt(x)}): ${receta}`,
              p: x.corte ? "Pulsa el doble y páralo tú al llegar a ese peso. Después apunta lo que notes."
-                        : `Suele salir ≈ ${fmt(x.peso_medio, 0)} g en ~${x.tiempo_medio} s. Haz el shot y apunta lo que notes.` } });
-    toast("Receta cargada");
+                        : "Haz el shot y apunta lo que notes." } });
+    toast(est ? "Receta estimada cargada" : "Receta cargada");
   });
 }
 

@@ -112,7 +112,6 @@
    - Arriba, los pasos (se puede tocar cualquiera); abajo, Atrás / Siguiente.
    - Cada pantalla hace scroll dentro de su marco: arriba y abajo el contenido se difumina.
    - Si una pantalla tiene varios cuadros, resalta el que estás leyendo y atenúa los demás.
-   - En la pantalla 3, una línea con el análisis en vivo (tócala para ir a Análisis).
    No cambia ningún dato ni la lógica: solo qué tarjetas se ven.
    ========================================================================= */
 (() => {
@@ -168,7 +167,6 @@
       const sig = $("#wzNext");
       sig.textContent = paso < 5 ? `${NOMBRES[paso]} ›` : guardado ? "Nuevo shot ›" : "Guardar shot";
       sig.classList.toggle("save", paso === 5 && !guardado);
-      $("#wzLive").hidden = paso !== 3;
       pasos.querySelectorAll("button").forEach(b => {
         const n = +b.dataset.paso;
         b.classList.toggle("on", n === paso); b.classList.toggle("hecho", n < paso);
@@ -194,19 +192,6 @@
       requestAnimationFrame(ajustarAlto);
     }
 
-    /* Línea de análisis en vivo (pantalla 3): copia el diagnóstico y «Qué cambiar» del cuadro Análisis */
-    function lineaVivo() {
-      const hay = !$("#heroFull").hidden, badge = $("#wzLiveBadge"), txt = $("#wzLiveTxt");
-      if (!hay) {
-        badge.className = "badge"; badge.textContent = "Análisis";
-        txt.textContent = "Completa molienda, peso seco, tiempo y peso";
-        return;
-      }
-      const d = $("#diagBadge");
-      badge.className = d.className; badge.textContent = d.textContent;
-      txt.textContent = $("#heroAction").textContent.trim();
-    }
-
     function modo() {
       const on = mq.matches;
       document.body.classList.toggle("wizard", on);
@@ -228,10 +213,9 @@
       if (guardado) return ir(2);                     // nuevo shot: volver a Objetivo
       if (typeof guardar === "function") guardar(e);   // misma función que «Guardar shot»
     });
-    $("#wzLive").addEventListener("click", () => ir(5));
-    // Aplicar una receta (recomendada o la mejor) o «Usar sugerencia» llevan a la pantalla Receta
+    // Cargar una receta del panel (v1.12) o «Usar sugerencia» llevan a la pantalla Receta
     $("#recoBody").addEventListener("click", e => {
-      if (activo() && e.target.closest("#recoApply, #recoApplyBest")) setTimeout(() => ir(3), 250);
+      if (activo() && e.target.closest("button[data-pan]")) setTimeout(() => ir(3), 250);
     });
     $("#applyBtn").addEventListener("click", () => { if (activo()) setTimeout(() => ir(3), 50); });
     document.addEventListener("el:guardado", () => { guardado = true; botones(); });
@@ -241,11 +225,9 @@
     if (window.visualViewport) visualViewport.addEventListener("resize", () => requestAnimationFrame(ajustarAlto));
     mq.addEventListener ? mq.addEventListener("change", modo) : mq.addListener(modo);
     new MutationObserver(vistas).observe($("#view-dial"), { attributes: true, attributeFilter: ["class"] });
-    new MutationObserver(lineaVivo).observe($("#hero"), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class"] });
     // El contenido cambia de alto (receta recomendada, avisos…): recalcular difuminado y foco
     if (window.ResizeObserver) new ResizeObserver(() => bordes()).observe($("#view-dial .col-in"));
 
-    lineaVivo();
     modo();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", enlazar); else enlazar();

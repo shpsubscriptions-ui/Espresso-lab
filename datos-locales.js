@@ -49,7 +49,7 @@
   /* =========================== 1. config =========================== */
   const config = {
     APP_NAME: "Espresso Lab",
-    VERSION: "1.11.0-movil",
+    VERSION: "1.12.0-movil",
     NUMERO_ALTO_ES_GRUESO: true,
     PASO_MOLIENDA: 1,
     MAX_PASOS_POR_CAMBIO: 4,
@@ -875,6 +875,83 @@
       && !!p.corte === !!m.corte && Math.abs(p.peso - m.peso) <= 1;
   }
 
+  /* =========================== v1.12 · panel común =========================== */
+  /* Como panel_recetas() de recomendador.py: lo que dibujan igual Dial-in › «Receta recomendada»
+     y «¿Qué buscas?». Arriba la receta ESTIMADA para el perfil; debajo, los shots de 4/5 o 5/5 del
+     café de cualquier perfil («Otras recetas que funcionaron»). */
+  const MAX_OTRAS = 10;
+  const pesoShot = (s, edad) => (Math.trunc(+s.gusto || 0) >= 5 ? config.DIANA.PESO_GUSTO_5 : 1) * config.DIANA.DECAIMIENTO ** edad;
+  const redondear = (x, paso) => paso ? round(round(x / paso) * paso, 2) : round(x, 2);
+
+  function estimacionResultados(buenos, perfil, cafe) {
+    const n = buenos.length;
+    const ws = buenos.map((s, i) => pesoShot(s, n - 1 - i));
+    const sw = ws.reduce((a, b) => a + b, 0);
+    const wCorte = ws.reduce((a, w, i) => a + (buenos[i].corte_manual ? w : 0), 0);
+    const corte = !!config.PUEDO_CORTAR && wCorte > sw / 2;
+    let mismos = buenos.map((s, i) => [ws[i], s]).filter(([, s]) => !!s.corte_manual === corte);
+    if (!mismos.length) mismos = buenos.map((s, i) => [ws[i], s]);
+    const todos = buenos.map((s, i) => [ws[i], s]);
+    const mediaP = (attr, pares) => pares.reduce((a, [w, s]) => a + w * s[attr], 0) / pares.reduce((a, [w]) => a + w, 0);
+    const molienda = redondear(mediaP("molienda", todos), config.PASO_MOLIENDA);
+    const dosis = redondear(mediaP("dosis", todos), config.PASO_DOSIS);
+    const peso = round(mediaP("peso", mismos), 1), tiempo = round(mediaP("tiempo", mismos));
+    const gusto = round(buenos.reduce((a, s) => a + s.gusto, 0) / n, 1);
+    const que = perfil === "Equilibrado" ? "buscabas un shot equilibrado" : `notaste ${perfil.toLowerCase()}`;
+    const explicacion = n === 1
+      ? `Tu único shot de ${cafe} en el que ${que} y te gustó (4–5/5). Con un solo shot puede ser casualidad: repítela para confirmarla.`
+      : `Media de tus ${n} shots de ${cafe} en los que ${que} y te gustaron (4–5/5). Pesan más los 5/5 y los más recientes.`;
+    return { origen: "resultados", cafe, molienda, dosis, peso, ratio: round(peso / dosis, 2), tiempo, corte, n,
+      gusto, confianza: DianaCalc.evidencia(n), explicacion, _peso_total: sw };
+  }
+  function estimacionModelo(delCafe, perfil, cafe) {
+    const p = prediccionReceta(delCafe, delCafe, perfil, cafe);
+    const molino = p.calibrado ? `tu molino calibrado (${p.n_cal} shots)` : "la molienda de tu último shot (molino aún sin calibrar)";
+    const que = perfil === "Equilibrado" ? "un shot equilibrado" : perfil.toLowerCase();
+    let explicacion = `Aún no tienes shots de ${cafe} con ${que} que te gustaran (4–5/5). ` +
+      `Estimación con ${molino} y el objetivo para ${que}: ratio 1:${p.ratio.toFixed(2)} en unos ${round(p.tiempo)} s.`;
+    if (p.corte) explicacion += " Con la dosis máxima aún saldría demasiado líquido: córtalo a mano.";
+    return { origen: "modelo", cafe, molienda: p.molienda, dosis: p.dosis, peso: p.peso, ratio: p.ratio,
+      tiempo: round(p.tiempo), corte: p.corte, n: 0, gusto: null, confianza: "estimacion", explicacion };
+  }
+  function estimacionTeorica(perfil, tueste) {
+    const obj = objetivos(tueste, perfil);
+    const que = perfil === "Equilibrado" ? "un shot equilibrado" : perfil.toLowerCase();
+    return { origen: "teorica", cafe: null, molienda: null, dosis: null, peso: null, ratio: obj.ratio_obj, tiempo: obj.t_obj,
+      corte: false, n: 0, gusto: null, confianza: "estimacion",
+      explicacion: `Para ${que}, apunta a un ratio de 1:${obj.ratio_obj} en unos ${obj.t_obj} s. Elige un café con shots guardados para tener molienda y dosis concretas.` };
+  }
+  function panelRecetas(shots, perfil, cafe = null, tueste = null) {
+    if (!(perfil in config.PERFILES)) throw new ApiError(422, `Perfil desconocido: ${perfil}`);
+    const esBueno = DianaCalc.esBueno;
+    const base = cafe ? shots.filter(s => s.cafe === cafe) : tueste ? shots.filter(s => s.tueste === tueste) : [...shots];
+    let est;
+    if (cafe) {
+      const buenos = base.filter(s => esBueno(s, perfil));
+      est = buenos.length ? estimacionResultados(buenos, perfil, cafe)
+        : base.length ? estimacionModelo(base, perfil, cafe) : estimacionTeorica(perfil, "Medio");
+    } else {
+      const porCafe = new Map();
+      base.forEach(s => { if (esBueno(s, perfil)) { if (!porCafe.has(s.cafe)) porCafe.set(s.cafe, []); porCafe.get(s.cafe).push(s); } });
+      let mejor = null;
+      for (const [c, b] of porCafe) {
+        const e = estimacionResultados(b, perfil, c);
+        if (!mejor || e._peso_total > mejor._peso_total || (e._peso_total === mejor._peso_total && e.gusto > mejor.gusto)) mejor = e;
+      }
+      est = mejor || estimacionTeorica(perfil, tueste || (base.length ? base[base.length - 1].tueste : "Medio"));
+    }
+    delete est._peso_total;
+    const validos = base.map((s, i) => [i, s]).filter(([, s]) => Math.trunc(+s.gusto || 0) >= 4 && esLimpio(s) && buenFlujo(s));
+    const clave = ([i, s]) => [esBueno(s, perfil) ? 1 : 0, +s.gusto || 0, i];
+    validos.sort((x, y) => { const a = clave(x), b = clave(y); return (b[0] - a[0]) || (b[1] - a[1]) || (b[2] - a[2]); });
+    const otras = validos.slice(0, MAX_OTRAS).map(([, s]) => ({
+      cafe: s.cafe, fecha: s.fecha, molienda: s.molienda, dosis: s.dosis, peso: s.peso, tiempo: round(s.tiempo),
+      ratio: round(ratio(s), 2), corte: !!s.corte_manual, gusto: Math.trunc(+s.gusto || 0), notas: notasLista(s),
+      perfil_buscado: s.perfil, es_perfil: esBueno(s, perfil) }));
+    return { perfil, cafe, estimacion: est, otras, n_otras: validos.length,
+      n_perfil: validos.filter(([, s]) => esBueno(s, perfil)).length };
+  }
+
   /* =========================== 7. rutas /api =========================== */
   function aShot(body) {
     const errs = [];
@@ -993,7 +1070,9 @@
     if (metodo === "GET" && ruta === "/api/receta_recomendada") {
       const c = q.get("cafe");
       const cafe = c && c.trim() ? nombreCanonico(c) : null;
-      return recetaRecomendada(cargar(), q.get("perfil") ?? "Equilibrado", cafe, q.get("fecha_tueste") || "");
+      const todos = cargar(), r = recetaRecomendada(todos, q.get("perfil") ?? "Equilibrado", cafe, q.get("fecha_tueste") || "");
+      r.panel = cafe ? panelRecetas(todos, r.perfil, cafe) : null;   // v1.12
+      return r;
     }
     const mDet = ruta.match(/^\/api\/shots\/(-?\d+)\/detalle$/);
     if (metodo === "GET" && mDet) return detalleShot(Number(mDet[1]));
@@ -1038,7 +1117,10 @@
     if (metodo === "GET" && ruta === "/api/buscar") {
       let cafe = q.get("cafe") || null;
       if (cafe) cafe = nombreCanonico(cafe);
-      return buscar(cargar(), q.get("objetivo") || "", cafe, q.get("tueste") || null);
+      const todos = cargar(), obj = q.get("objetivo") || "", t = q.get("tueste") || null;
+      const r = buscar(todos, obj, cafe, t);
+      r.panel = panelRecetas(todos, obj, cafe, t);   // v1.12
+      return r;
     }
     if (metodo === "GET" && ruta === "/api/ajustes")
       return { equipo: ajustesActuales(), version: config.VERSION, version_instalada: config.VERSION, supervisado: false, backups: [] };
@@ -1088,5 +1170,5 @@
   };
   /* Para las pruebas automáticas (node) */
   window.EspressoLabCore = { diana, diagnosticar, calibrar, estimarAgua, buscar, objetivos, desdeFila, nuevoShot, aCSV, leerCSV, config, evaluarFlujo, moliendaEfectiva, elegirAjuste, moliendaValidada,
-    validar, tipoDefecto, hayDefecto, cuerpoAceptable, esLimpio, normalizarIntensidad, recetaRecomendada, mejorReceta, rutas };
+    validar, tipoDefecto, hayDefecto, cuerpoAceptable, esLimpio, normalizarIntensidad, recetaRecomendada, mejorReceta, panelRecetas, rutas };
 })();
