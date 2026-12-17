@@ -1,5 +1,26 @@
-ESPRESSO LAB MÓVIL v1.13.1-movil
-Misma lógica que el PC 1.13.1. Novedades de esta versión (1.13.1):
+ESPRESSO LAB MÓVIL v1.19.0-movil
+Misma lógica que el PC 1.19.0 (incluye todo lo de las versiones 1.14 a 1.19 del PC).
+
+Novedades respecto a la 1.13.1-movil:
+ - Café: Proceso y Variedad (opcionales). Cata: «Perfil de sabor» plegado (acidez, dulzor,
+   amargor, claridad y balance de 1 a 5, opcional).
+ - Cada shot guarda lo que la app predecía ANTES de hacerlo (tiempo y peso con su rango del 80 %)
+   y qué receta cargaste («Sigues la predicción» / «Has cambiado…»). Cada shot tiene un
+   identificador (uid); los antiguos reciben el mismo que en el PC.
+ - Historial: aviso de posibles duplicados (misma receta, tiempo y peso en menos de 10 minutos).
+ - Diana jerárquica: con 3 shots buenos de un café, la diana de cada perfil parte del centro de ese
+   café (ya no de la teórica del tueste) y avisa si la Sage no llega al ratio teórico.
+ - El «±» del tiempo depende del café (más ancho con un café nuevo).
+ - Receta recomendada: «Siguiente shot · recomendado» = un solo cambio desde tu último shot.
+ - Diana: elipse «predicción · 80 %» y rombo «siguiente shot». El modelo: «Mapa de recetas» y
+   «Predicho y real».
+ - Frescura: cuando un café tenga shots de dos paquetes (7 días o más de diferencia desde el
+   tueste), el tiempo previsto tiene en cuenta los días desde el tueste. Rellena la fecha de tueste.
+ - Exportar CSV: ahora con 47 columnas (las nuevas al final). El PC 1.14.1 o posterior lo importa
+   (Ajustes › Importar shots del móvil) y reconoce los shots que ya tenía.
+ - Tus shots guardados con la 1.13.1 se leen igual (los campos nuevos quedan vacíos).
+
+Novedades de la 1.13.1:
  - Pestaña «El modelo» rediseñada: 7 pasos con su valor en vivo; en cada paso el
    resultado queda fijo arriba y los mandos debajo, para ver el efecto al tocarlos.
    Gráficos al tamaño de la pantalla, sin textos montados ni datos que se salen.
@@ -32,7 +53,7 @@ CÓMO PUBLICARLA
    Commit changes.
 4. Espera 1-2 minutos a que GitHub Pages publique (pestaña Actions en verde).
 5. En el móvil, abre la app con conexión, ciérrala del todo y vuelve a abrirla.
-   Debe poner v1.13.1-movil en la cabecera. Tus shots siguen ahí (se guardan en el teléfono).
+   Debe poner v1.19.0-movil en la cabecera. Tus shots siguen ahí (se guardan en el teléfono).
 6. Si aparece el aviso rojo «Archivos de versiones distintas», el teléfono aún tiene algún archivo
    antiguo: espera un par de minutos y vuelve a abrirla. Si sigue: exporta tus datos, borra la app
    de la pantalla de inicio, ábrela de nuevo en Safari/Chrome y vuelve a añadirla. Si hiciera falta,

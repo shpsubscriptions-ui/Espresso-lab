@@ -10,7 +10,7 @@ const minus = s => String(s).toLowerCase();
 const corto = p => p.split(" /")[0];
 const tuesteDe = c => ([...DATA].reverse().find(s => s.c === c) || {}).tueste;
 const PERFILES = Object.keys(CFG.PERFILES), TUESTES = Object.keys(CFG.TUESTES);
-const S = { cafe: null, perfil: PERFILES[0], tueste: TUESTES[0], paso: 1, capas: { teo: true, mia: true, mapa: true, v112: false }, sim: null, chorro: "gota" };
+const S = { cafe: null, perfil: PERFILES[0], tueste: TUESTES[0], paso: 1, capas: { teo: true, mia: true, mapa: true, v112: false }, sim: null, chorro: "gota", vRec: "diana", vConf: "pvr" };
 function leerHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   S.cafe = CAFES.includes(h.get("cafe")) ? h.get("cafe") : (S.cafe || ([...DATA].reverse()[0] || {}).c || CAFES[0]);
@@ -20,7 +20,7 @@ function leerHash() {
   S.sim = null;
 }
 leerHash();
-let X = null, REC = null, EXP = null, MEJOR = null, CURVA = null;
+let X = null, REC = null, EXP = null, SIG = null, MEJOR = null, CURVA = null;
 const PASOS = ["Objetivo", "Tu diana", "Molino y Sage", "¿Y si…?", "Receta de hoy", "Qué cambiar", "Confianza"];
 const tipShot = s => `${s.fecha.slice(0, 16)} · molienda ${fmt(s.mol)} · ${fmt(s.d)} g → ${fmt(s.p)} g en ${fmt(s.t, 0)} s (1:${fmt(s.p / s.d, 2)})${s.corte ? " ✂ cortado" : ""}\nGusto ${s.g}/5 · notaste: ${s.notas.join(", ") || "—"} · defecto: ${s.def} · chorro ${s.flujo}`;
 const fin = Number.isFinite;
@@ -228,11 +228,14 @@ function pintarDiana() {
     <span><i style="background:var(--hielo)"></i>tu diana</span>${S.capas.mapa ? `<span><i style="background:rgba(126,214,160,.55)"></i>nota esperada alta</span><span><i style="background:rgba(240,122,104,.35)"></i>baja</span>` : ""}<span style="color:var(--ok)">★ receta</span><span style="color:var(--mid)">◆ experimento</span><span>◯ mejor real</span>`;
   $("#statsDiana").innerHTML = `<div class="st"><small>Shots buenos</small><b>${d.n}</b><em>${d.evid}</em></div>
     <div class="st"><small>Peso teórica</small><b>${fmt(d.ancla, 1)}</b><em>3/(1+n/2)</em></div>
-    <div class="st hielo"><small>Tu diana</small><b>${d.n ? `1:${fmt(d.r, 2)}` : "—"}</b><em>${d.n ? fmt(d.t, 0) + " s" : ""}</em></div>
+    <div class="st hielo"><small>Tu diana</small><b>${d.n || d.jer ? `1:${fmt(d.r, 2)}` : "—"}</b><em>${d.n || d.jer ? fmt(d.t, 0) + " s" : ""}</em></div>
     <div class="st"><small>Teórica</small><b>1:${fmt(o.ratio_obj, 2)}</b><em>${fmt(o.t_obj, 0)} s</em></div>`;
-  $("#avisoDiana").innerHTML = !d.n ? `<div class="aviso">Aún no hay shots buenos de <b>${minus(S.perfil)}</b> con ${S.cafe}: manda la teórica.</div>`
+  const escJ = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const notasJer = (d.notas || []).map(x => `<div class="aviso">${escJ(x)}</div>`).join("");   // v1.15
+  $("#avisoDiana").innerHTML = notasJer + (d.jer && !d.n ? `<div class="aviso">Aún no hay shots buenos de <b>${minus(S.perfil)}</b> con ${S.cafe}: la receta apunta al centro de este café más el desplazamiento del perfil.</div>`
+    : !d.n ? `<div class="aviso">Aún no hay shots buenos de <b>${minus(S.perfil)}</b> con ${S.cafe}: manda la teórica.</div>`
     : d.lejos ? `<div class="aviso">Tu diana está <b>lejos de la teórica</b> (1:${fmt(d.r, 2)} frente a 1:${fmt(o.ratio_obj, 2)}): es tu gusto y la app lo respeta. ${d.activa ? "La receta apunta a tu diana; el experimento puede dar un paso hacia la teórica sin perder el perfil." : `Con ${3 - d.n} ${3 - d.n === 1 ? "shot bueno más" : "shots buenos más"} la receta empezará a usarla.`}</div>`
-    : `<div class="aviso">${d.activa ? "Con 3 o más shots buenos, <b>la receta apunta a tu diana</b>." : `Con ${3 - d.n} ${3 - d.n === 1 ? "shot bueno más" : "shots buenos más"} la receta empezará a apuntar a tu diana.`}</div>`;
+    : `<div class="aviso">${d.activa ? "Con 3 o más shots buenos, <b>la receta apunta a tu diana</b>." : `Con ${3 - d.n} ${3 - d.n === 1 ? "shot bueno más" : "shots buenos más"} la receta empezará a apuntar a tu diana.`}</div>`);
 }
 
 /* ================= 3 · molino y Sage ================= */
@@ -283,11 +286,17 @@ function pintarLlegar() {
 }
 
 /* ================= 4 · simulador ================= */
-function simActual() { const m = S.sim; return simular(X, m.mol, m.d, m.corte, m.corte ? m.corteG / m.d : null); }
+function simActual() {
+  const m = S.sim; X.mctx.edad = edadActiva() ? m.edad : null;   // v1.19
+  try { return simular(X, m.mol, m.d, m.corte, m.corte ? m.corteG / m.d : null); } finally { delete X.mctx.edad; }
+}
+/* v1.19 · ¿Ya sabe el modelo cuánto cambia este café al envejecer? */
+const edadActiva = () => !!(X.m.k_edad && (X.m.edad_cafes || []).includes(S.cafe) && X.m.edad_media && X.m.edad_media[S.cafe] != null);
 function iniciarSim() {
   if (S.sim) return;
   const mols = DATA.map(s => s.mol).concat([REC.mol]);
-  S.sim = { mol: REC.mol, d: REC.d, corte: REC.corte, corteG: Math.round(REC.p) };
+  const ult = X.m.edad_ult && X.m.edad_ult[S.cafe];
+  S.sim = { mol: REC.mol, d: REC.d, corte: REC.corte, corteG: Math.round(REC.p), edad: ult ?? 20 };
   Object.assign($("#sMol"), { min: Math.floor(Math.min(...mols)) - 3, max: Math.ceil(Math.max(...mols)) + 3, step: CFG.PASO });
   Object.assign($("#sDos"), { min: CFG.CESTA[0], max: CFG.CESTA[1], step: CFG.PASO_DOSIS });
   $("#ctlCorte").hidden = !CFG.CORTAR;
@@ -298,6 +307,14 @@ function pintarSim() {
   $("#sMol").value = m.mol; $("#sDos").value = m.d; $("#sCorte").checked = m.corte; $("#sCorteG").value = m.corteG; $("#sCorteG").disabled = !m.corte;
   $("#vMol").textContent = fmt(m.mol); $("#vDos").textContent = fmt(m.d) + " g"; $("#vCorte").textContent = m.corte ? `≈ ${m.corteG} g` : "para sola";
   $("#cargaExp").hidden = !EXP; $("#cargaReal").hidden = !MEJOR;
+  // v1.19: días desde el tueste (solo si el modelo ya lo ha aprendido con este café)
+  const act = edadActiva();
+  $("#sEdad").value = m.edad; $("#sEdad").disabled = !act;
+  $("#ctlEdad").classList.toggle("off", !act);
+  $("#vEdad").textContent = act ? `día ${m.edad}` : "aún sin efecto";
+  $("#hEdad").textContent = act
+    ? `${fmt(Math.abs(X.m.k_edad), 2)} s ${X.m.k_edad < 0 ? "menos" : "más"} por cada día (aprendido con tus cafés de dos paquetes o más). Desde el día ${ModeloCalc.MODELO.EDAD_MAX}, igual.`
+    : `Se activa cuando un café tenga shots con ${ModeloCalc.MODELO.EDAD_RANGO_MIN} días o más de diferencia desde el tueste (p. ej. un paquete nuevo del mismo café).`;
   const x = simActual(), mt = X.mt, est = Math.max(0, Math.min(5, Math.round(x.g)));
   $("#statsSim").innerHTML = `<div class="st"><small>Tiempo</small><b>${fmt(x.t, 0)} s</b><em>${mg(X.et, "")}</em></div>
     <div class="st"><small>Líquido</small><b>${fmt(x.p, 0)} g</b><em>${mg(X.ep, "")}</em></div>
@@ -307,6 +324,8 @@ function pintarSim() {
   // piezas del tiempo
   const base = (mt.cuenta[S.cafe] ? mt.bases[S.cafe] : mt.media) + mt.b * 10 + mt.c * 18;
   const piezas = [[`base ${S.cafe} (10 · 18 g)`, base, colCafe(S.cafe)], [`molienda ${fmt(m.mol)}`, mt.b * (m.mol - 10), "var(--accent-2)"], [`dosis ${fmt(m.d)} g`, mt.c * (m.d - 18), "#d9a066"]];
+  const fe = act ? ModeloCalc.efectoEdad(X.m, S.cafe, m.edad) : 0;
+  if (Math.abs(fe) > 0.05) piezas.push([`frescura (día ${m.edad})`, fe, "#9fbf8f"]);
   if (x.corte && fin(x.tNat)) piezas.push([`corte a ≈ ${m.corteG} g`, x.t - x.tNat, "#c9a2ff"]);
   $("#pCascada").style.height = (piezas.length + 1) * 19 + 6 + "px";
   lienzo("#pCascada", (W, H) => {
@@ -335,6 +354,7 @@ function enlazarSim() {
   $("#sDos").oninput = e => set("d", +e.target.value);
   $("#sCorte").onchange = e => set("corte", e.target.checked);
   $("#sCorteG").oninput = e => set("corteG", +e.target.value);
+  $("#sEdad").oninput = e => set("edad", +e.target.value);   // v1.19
   const cargar = r => { if (r) { Object.assign(S.sim, r); pintarSim(); pintarPasos(); } };
   $("#cargaRec").onclick = () => cargar({ mol: REC.mol, d: REC.d, corte: REC.corte, corteG: Math.round(REC.p) });
   $("#cargaExp").onclick = () => EXP && cargar({ mol: EXP.mol, d: EXP.d, corte: EXP.corte, corteG: Math.round(EXP.p) });
@@ -349,19 +369,70 @@ function pintarReceta() {
     <div class="row"><span>${fmt(r.t, 0)} s ${mg(X.et, "")} · ${fmt(r.p, 0)} g ${mg(X.ep, "")} · 1:${fmt(r.r, 2)}</span><b style="color:var(--ok)">nota ≈ ${fmt(r.g, 1)}</b></div>
     <p>Objetivo 1:${fmt(r.tgt.r, 2)} en ${fmt(r.tgt.t, 0)} s. Es lo que el modelo predice más cerca, sin alejarse de ${fmt(CFG.HABITUAL)} g ni de tu última molienda.</p>
     <div class="btns"><button class="btn ghost" data-sim="rec">Probar en ¿Y si…?</button></div></div>`;
-  $("#recExp").innerHTML = e ? `<div class="rec exp"><div><span class="badge mid">◆ Experimento · opcional</span>${e.tipo === "hacia" ? `<span class="badge h">hacia la teórica</span>` : ""}</div>
+  const sg = SIG;   // v1.17
+  const cajaSig = !sg ? "" : `<div class="rec"><div><span class="badge ok">→ Siguiente shot · recomendado</span>${sg.igual ? "" : `<span class="badge h">un solo cambio</span>`}</div>
+    <div class="big-rec" style="font-size:1rem">${sg.igual ? "Haz la predicción de arriba" : sg.txt}</div>
+    ${sg.igual ? "" : `<div class="row"><span>${fmt(sg.mol)} · ${fmt(sg.d)} g · ${fmt(sg.t, 0)} s · ${fmt(sg.p, 0)} g · 1:${fmt(sg.r, 2)}</span><b style="color:var(--ok)">nota ≈ ${fmt(sg.g, 1)}</b></div>`}
+    <p>Desde tu último shot, cambiar <b>una sola cosa</b> (o hacer la predicción): la opción con mejor nota esperada si el tiempo sale ± ${fmt(sg.sd, 1)} s.
+      ${sg.igual ? "Ninguna mejora a la predicción en 0,1 o más." : `La predicción: ${fmt(sg.gSeg, 1)}.`}
+      En el laboratorio con el catador virtual (datos simulados) subió la nota media de los primeros shots de un café nuevo.</p>
+    ${sg.igual ? "" : `<div class="btns"><button class="btn ghost" data-sim="sig">Probar en ¿Y si…?</button></div>`}</div>`;
+  $("#recExp").innerHTML = cajaSig + (e ? `<div class="rec exp"><div><span class="badge mid">◆ Experimento · opcional</span>${e.tipo === "hacia" ? `<span class="badge h">hacia la teórica</span>` : ""}</div>
     <div class="big-rec" style="font-size:1rem">${e.txt}</div>
     <div class="row"><span>${fmt(e.t, 0)} s · ${fmt(e.p, 0)} g · 1:${fmt(e.r, 2)}</span><b style="color:var(--mid)">nota ≈ ${fmt(e.g, 1)} ± ${fmt(e.gu, 1)}</b></div>
     <p>${e.tipo === "hacia" ? `Tu diana (1:${fmt(d.r, 2)}) está lejos de la teórica: este paso <b>acerca el ratio sin dejar tu perfil</b>. Si sigue gustándote, la diana aprende que también te gusta ahí.`
       : `Un cambio pequeño donde el modelo tiene <b>más dudas</b>. Si sale mejor, tu diana irá hacia ahí; si sale peor, aprende que por ahí no.`}</p>
-    <div class="btns"><button class="btn ghost" data-sim="exp">Probar en ¿Y si…?</button></div></div>` : "";
+    <div class="btns"><button class="btn ghost" data-sim="exp">Probar en ¿Y si…?</button></div></div>` : "");
   $("#recReal").innerHTML = MEJOR ? `<div class="rec"><div><span class="badge">◯ Tu mejor real · ${MEJOR.g}/5</span></div>
     <div class="row"><span><b style="color:var(--text)">${fmt(MEJOR.mol)} · ${fmt(MEJOR.d)} g → ${fmt(MEJOR.p, 0)} g en ${fmt(MEJOR.t, 0)} s</b></span><span>${MEJOR.fecha.slice(0, 10)}</span></div>
     ${Math.abs(MEJOR.t - r.t) < (X.et || 0) && Math.abs(MEJOR.p - r.p) < (X.ep || 0) ? `<p>La diferencia con la receta es menor que el margen: <b>repite tu receta</b>.</p>` : ""}</div>`
     : `<p class="hint">Aún no hay ningún shot bueno de ${minus(S.perfil)} con ${S.cafe}.</p>`;
-  document.querySelectorAll("[data-sim]").forEach(b => b.onclick = () => { const z = b.dataset.sim === "exp" ? EXP : REC; Object.assign(S.sim, { mol: z.mol, d: z.d, corte: z.corte, corteG: Math.round(z.p) }); irA(4); });
+  document.querySelectorAll("[data-sim]").forEach(b => b.onclick = () => { const z = b.dataset.sim === "exp" ? EXP : b.dataset.sim === "sig" ? SIG : REC; Object.assign(S.sim, { mol: z.mol, d: z.d, corte: z.corte, corteG: Math.round(z.p) }); irA(4); });
+  // v1.18: dos vistas, la diana o el mapa de recetas
+  document.querySelectorAll("#vistaReceta .chip").forEach(b => b.classList.toggle("on", b.dataset.v === S.vRec));
+  $("#vistaReceta").onclick = ev => { const b = ev.target.closest("button"); if (b) { S.vRec = b.dataset.v; pintarReceta(); } };
+  if (S.vRec === "mapa") { pintarMapa(); return; }
+  $("#vtReceta").innerHTML = `La app prueba moliendas (tu última ± 3 pasos) y dosis de la cesta, y elige la que el modelo predice <b>más cerca del centro</b> de la diana.`;
   lienzo("#pReceta", (W, H) => dibujarDiana(W, H, { capas: { teo: true, mia: true, mapa: false } }));
   $("#legReceta").innerHTML = `<span style="color:var(--ok)">★ receta de hoy</span><span style="color:var(--mid)">◆ experimento</span><span>◯ tu mejor real</span><span><i style="background:var(--hielo)"></i>tu diana</span><span><i style="background:${PERFIL_COLOR[S.perfil]}"></i>shots buenos</span>`;
+}
+
+/* v1.18 · Mapa de recetas: cada casilla = molienda × dosis (sin cortar), color = nota esperada contando
+   con el margen del tiempo. Tachadas: el modelo las predice fuera de 18–42 s. Con borde: un solo cambio
+   desde tu último shot (misma molienda o misma dosis). */
+const colorNota = g => { const k = Math.max(0, Math.min(1, (g - 1) / 3.5)); return `hsl(${Math.round(8 + k * 132)} 62% ${Math.round(46 + 6 * k)}%)`; };
+function pintarMapa() {
+  const celdas = mapaRecetas(X);
+  $("#vtReceta").innerHTML = `Nota esperada de cada receta <b>sin cortar</b>, contando con que el tiempo puede salir ± margen. Verde = mejor; tachada = fuera de 18–42 s; borde = un solo cambio desde tu último shot.`;
+  if (!celdas.length) {
+    $("#pReceta").innerHTML = `<p class="ex" style="padding:10px">Aparecerá cuando el modelo esté listo (${ModeloCalc.MODELO.MIN_SHOTS} shots que pararon solos, con 2 moliendas distintas).</p>`;
+    $("#legReceta").innerHTML = ""; return;
+  }
+  const dosis = [...new Set(celdas.map(c => c.dosis))].sort((a, b) => a - b), mols = [...new Set(celdas.map(c => c.molienda))].sort((a, b) => a - b);
+  const u = X.ultimo, sg = SIG && !SIG.igual ? SIG : null;
+  lienzo("#pReceta", (W, H) => {
+    const P = { l: 46, r: 8, t: 6, b: 32 }, cw = (W - P.l - P.r) / dosis.length, ch = (H - P.t - P.b) / mols.length;
+    const cx = d => P.l + (dosis.indexOf(d) + .5) * cw, cy = g => P.t + (mols.length - 1 - mols.indexOf(g) + .5) * ch;   // más alto = arriba
+    let s = `<defs><pattern id="rayas" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" style="stroke:var(--bg)" stroke-width="2.4"/></pattern></defs>`;
+    for (const c of celdas) {
+      const x = cx(c.dosis) - cw / 2, y = cy(c.molienda) - ch / 2;
+      s += `<rect x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${ch - 2}" rx="4" style="fill:${colorNota(c.gusto)}" fill-opacity="${c.seguro ? .85 : .35}"><title>Molienda ${fmt(c.molienda)} · ${fmt(c.dosis)} g → ~${fmt(c.tiempo, 0)} s · 1:${fmt(c.ratio, 2)}\nNota esperada ${fmt(c.gusto, 1)} ± ${fmt(c.gusto_u, 1)}${c.seguro ? "" : "\nFuera de 18–42 s: no se propone"}</title></rect>`;
+      if (!c.seguro) s += `<rect x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${ch - 2}" rx="4" fill="url(#rayas)" pointer-events="none"/>`;
+      if (c.unCambio) s += `<rect x="${x + 2}" y="${y + 2}" width="${cw - 4}" height="${ch - 4}" rx="3" fill="none" style="stroke:var(--text)" stroke-opacity=".55" stroke-width="1.2" pointer-events="none"/>`;
+      if (cw > 34 && ch > 22) s += `<text x="${x + cw / 2}" y="${y + ch / 2 + 4}" text-anchor="middle" style="font-size:${Math.min(12, ch / 2.4)}px;fill:#10161c;font-weight:700" pointer-events="none">${fmt(c.gusto, 1)}</text>`;
+    }
+    for (const d of dosis) if (dosis.length <= 8 || Math.round(d) === d) s += `<text class="al" x="${cx(d)}" y="${H - P.b + 13}" text-anchor="middle">${fmt(d)}</text>`;
+    for (const g of mols) s += `<text class="al" x="${P.l - 6}" y="${cy(g) + 3.5}" text-anchor="end">${fmt(g)}</text>`;
+    s += `<text class="al" x="${(P.l + W - P.r) / 2}" y="${H - 3}" text-anchor="middle">dosis (g)</text>`;
+    s += `<text class="al" transform="translate(10 ${(P.t + H - P.b) / 2}) rotate(-90)" text-anchor="middle">molienda (${CFG.ALTO_GRUESO ? "↑ más grueso" : "↑ más fino"})</text>`;
+    const marca = (d, g, txt, st, dy = 0) => dosis.includes(d) && mols.includes(g)
+      ? `<text x="${cx(d)}" y="${cy(g) + dy}" text-anchor="middle" style="font-size:17px;${st}" pointer-events="none">${txt}</text>` : "";
+    if (u) s += marca(u.d, u.mol, "●", "fill:var(--text)", -ch / 4 + 6);
+    if (REC && !REC.corte) s += marca(REC.d, REC.mol, "★", "fill:#fff;stroke:#10161c;stroke-width:.8", ch / 4 + 4);
+    if (sg && !sg.corte) s += marca(sg.d, sg.mol, "◆", "fill:#fff;stroke:#10161c;stroke-width:.8", ch / 4 + 4);
+    return s;
+  });
+  $("#legReceta").innerHTML = `<span>● tu último shot</span><span>★ predicción${REC && REC.corte ? " (con corte: no sale en el mapa)" : ""}</span>${sg ? `<span>◆ siguiente shot${sg.corte ? " (con corte: no sale en el mapa)" : ""}</span>` : ""}<span><i style="background:${colorNota(1.5)}"></i>nota baja</span><span><i style="background:${colorNota(4.3)}"></i>alta</span>`;
 }
 
 /* ================= 6 · qué cambiar ================= */
@@ -412,6 +483,11 @@ function pintarConfianza() {
   $("#pesa").innerHTML = `<li><b>El café</b>: su base de tiempo y su agua.</li><li><b>Molienda</b>: ${fmt(Math.abs(X.mt.b), 1)} s por número.</li>
     <li><b>Dosis</b>: ${fmt(X.mt.c, 1)} s por gramo y menos líquido.</li><li><b>Corte</b>: cambia el ratio directamente.</li>
     <li><b>Chorro y gotas</b>: deciden qué shots cuentan.</li><li><b>La cata</b>: mueve la diana y el mapa de gusto.</li>`;
+  // v1.18: dos vistas, predicho frente a real (por defecto) o margen
+  document.querySelectorAll("#vistaConf .chip").forEach(b => b.classList.toggle("on", b.dataset.v === S.vConf));
+  $("#vistaConf").onclick = ev => { const b = ev.target.closest("button"); if (b) { S.vConf = b.dataset.v; pintarConfianza(); } };
+  if (S.vConf === "pvr") { pintarPvr(); return; }
+  $("#vtConf").textContent = "Margen del tiempo a medida que guardas shots";
   if (!CURVA) CURVA = curvaAprendizaje(DATA, CAFES);
   const c = CURVA;
   if (!c.length) { $("#pCurva").innerHTML = `<p class="ex" style="padding:10px">Aparecerá cuando tengas más de ${ModeloCalc.MODELO.MIN_SHOTS} shots que pararon solos.</p>`; return; }
@@ -426,14 +502,46 @@ function pintarConfianza() {
     return s;
   });
 }
+/* v1.18 · Predicho frente a real: cada shot que paró solo, predicho SOLO con los anteriores. Barra = rango
+   del 80 %, raya = lo predicho, punto = lo que salió (verde dentro, rojo fuera). Si el modelo es honesto,
+   ~8 de cada 10 puntos caen dentro. */
+function pintarPvr() {
+  const f = predichoReal();
+  if (!f.length) {
+    $("#vtConf").textContent = "Predicho y real";
+    $("#pCurva").innerHTML = `<p class="ex" style="padding:10px">Aparecerá cuando tengas más de ${ModeloCalc.MODELO.MIN_SHOTS} shots que pararon solos.</p>`; return;
+  }
+  const dentro = f.filter(p => p.dentro).length, pct = Math.round(100 * dentro / f.length);
+  const err = f.reduce((a, p) => a + Math.abs(p.real - p.pred), 0) / f.length;
+  $("#vtConf").innerHTML = `Cada shot, predicho <b>antes</b> de verlo: <b>${dentro} de ${f.length}</b> dentro del rango del 80 % (${pct} %) · error medio <b>${fmt(err, 1)} s</b>`;
+  lienzo("#pCurva", (W, H) => {
+    const ys = f.flatMap(p => [p.lo, p.hi, p.real]);
+    const F = marco(W, H, [-0.5, f.length - 0.5], dominio(ys, 8, .06), { xl: "shots que pararon solos (de antiguo a reciente)", yl: "tiempo (s)", xf: () => "", yf: v => fmt(v, 0) });
+    const { xs, ys: yy } = F, w = Math.max(2, Math.min(10, (F.x1 - F.x0) / f.length * .45));
+    let s = F.s + F.abre;
+    f.forEach((p, k) => {
+      const x = xs(k), col = p.dentro ? "var(--ok)" : "var(--bad, #f07a68)";
+      s += `<rect x="${x - w / 2}" y="${yy(p.hi)}" width="${w}" height="${Math.max(1, yy(p.lo) - yy(p.hi))}" rx="2" style="fill:var(--hielo)" fill-opacity=".28"/>`;
+      s += `<line x1="${x - w / 2 - 2}" x2="${x + w / 2 + 2}" y1="${yy(p.pred)}" y2="${yy(p.pred)}" style="stroke:var(--hielo)" stroke-width="1.6"/>`;
+      s += `<circle cx="${x}" cy="${yy(p.real)}" r="${Math.min(4, w / 2 + 1)}" style="fill:${col}"><title>${String(p.cafe).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]))} · real ${fmt(p.real, 1)} s · predicho ${fmt(p.pred, 1)} s (${fmt(p.lo, 1)}–${fmt(p.hi, 1)})${p.dentro ? "" : " · fuera del rango"}</title></circle>`;
+      if (k && f[k - 1].cafe !== p.cafe) s += `<line x1="${x - (xs(1) - xs(0)) / 2}" x2="${x - (xs(1) - xs(0)) / 2}" y1="${F.y0}" y2="${F.y1}" class="gl" stroke-dasharray="3 3"/>`;
+    });
+    return s + F.cierra;
+  });
+}
 function pintarFormulas() {
   $("#formulas").innerHTML = `<li><b>Objetivo teórico</b>: <code>ratio = centro del tueste + ajuste del perfil</code> (Frutal y Floral +0,2 · Equilibrado 0 · Caramelo −0,1 · Cacao −0,2), dentro del rango del tueste; <code>tiempo = centro del rango</code>.</li>
     <li><b>Tu diana</b>: cada shot bueno en unidades de «medio rango» de la teórica. Peso 5/5 → 1,5; 4/5 → 1; × 0,85 por cada shot bueno posterior. <code>centro = Σ peso·posición / (ancla + Σ peso)</code>, <code>ancla = 3 / (1 + n/2)</code>, límite <code>1,5 + 0,5·n</code> (máx. 4). Tamaño <code>máx(0,45; 1/√(1 + Σ peso/3))</code>. Desde 3 shots buenos manda tu diana.</li>
+    <li><b>Diana jerárquica (v1.15)</b>: si el café ya tiene 3 shots buenos (de cualquier perfil), tu diana del perfil no parte de la teórica sino de <code>centro del café + Δ perfil</code>. <code>Δ perfil = (Σ peso·(shot − centro de su café) + 3·Δ teórico) / (3 + Σ peso)</code>, con los shots buenos de ese perfil en los <i>otros</i> cafés (Δ teórico: +0,2 Frutal/Floral, −0,1 Caramelo, −0,2 Cacao). Alcance de la Sage: <code>ratio máx = (máx(peso + 1,5·dosis) − 1,5·dosis mín) / dosis mín</code> con los shots que pararon solos; la diana no pasa de ahí.</li>
+    <li><b>Frescura (v1.19)</b>: <code>+ k·(días desde el tueste − media de ese café)</code>, días hasta ${ModeloCalc.MODELO.EDAD_MAX}. k es compartido por tus cafés y solo lo aprenden los que tienen shots con ${ModeloCalc.MODELO.EDAD_RANGO_MIN} días o más de diferencia (dos paquetes); parte de 0 y pesa como ${ModeloCalc.MODELO.EDAD_FUERZA} «shots·día²». Ahora: ${X.m.k_edad ? `${fmt(X.m.k_edad, 2)} s/día` : "sin efecto (ningún café tiene aún esa diferencia)"}. Para la receta se usan los días de tu último shot.</li>
     <li><b>Tiempo</b>: <code>t = base del café ${X.mt.b < 0 ? "−" : "+"} ${fmt(Math.abs(X.mt.b), 2)}·molienda + ${fmt(X.mt.c, 2)}·dosis</code>. Mínimos cuadrados con los últimos ${ModeloCalc.MODELO.MAX_SHOTS} shots que pararon solos (sin cortados, canalizados ni irregulares); recientes pesan más (×0,97 por shot); primer shot tras cambiar sin purgar: molienda intermedia y mitad de peso. Con pocos shots, molienda, dosis y segundos parten de valores típicos (−1,5 s/número, +1 s/g, −0,8 g/s) que pesan como ${ModeloCalc.MODELO.PRIOR_FUERZA} shots.</li>
     <li><b>Líquido</b>: <code>peso = agua del café − ${fmt(CFG.RET, 1)}·dosis − ${fmt(X.mp.e, 2)}·tiempo</code>.</li>
     <li><b>Nota esperada</b>: media de las notas de tus shots de ese café, pesadas por cercanía <code>e^(−distancia²/(2·0,7²))</code>; si no notaste el perfil cuenta su nota − 1 (máx. 3). Lejos de tus shots tiende a 3. Margen <code>1,4/√(cercanía + 0,5)</code>.</li>
     <li><b>Receta</b>: molienda (tu última ± 3 pasos) y dosis (${fmt(CFG.CESTA[0])}–${fmt(CFG.CESTA[1])} g) que minimizan <code>(Δtiempo/medio rango)² + (Δratio/medio rango)² + 0,03·(dosis − ${fmt(CFG.HABITUAL)})² + 0,01·pasos²</code>; si sobra líquido y puedes cortar, corte.</li>
-    <li><b>Margen</b>: error medio al predecir cada shot sin haberlo visto (dejar uno fuera).</li>`;
+    <li><b>Margen del tiempo (v1.16)</b>: sale de un modelo jerárquico en el que los cafés se parecen entre sí. <code>varianza = σ²·(1 + z·A⁻¹·z) [+ τ² si el café es nuevo]</code>: σ = tu ruido, τ = cuánto difieren tus cafés entre sí. Café con muchos shots ≈ ±1,28·σ; con pocos, algo más; café nuevo, bastante más. Ganó en el laboratorio de modelos (tools/motor).</li>
+    <li><b>Margen del líquido</b>: error medio al predecir cada shot sin haberlo visto (dejar uno fuera).</li>
+    <li><b>Siguiente shot (v1.17)</b>: candidatas = tu último shot cambiando una sola cosa (molienda ±1…±3, dosis ±0,5/±1 g, corte) o la predicción. Fuera las que el modelo predice por debajo de 18 s o por encima de 42 s. <code>nota esperada = ⅙·nota(t − √3·sd) + ⅔·nota(t) + ⅙·nota(t + √3·sd)</code>, con sd el margen del tiempo del café; nota = tu mapa de gusto y, donde no hay shots, <code>4 − 0,7·distancia²</code> a la diana. Otra receta solo si mejora a la predicción en ≥ 0,1.</li>
+    <li><b>Gráficos (v1.18)</b>: <i>Mapa de recetas</i> = esa misma nota esperada para cada molienda × dosis sin cortar. <i>Predicho y real</i> = cada shot que paró solo, predicho únicamente con los anteriores (lo mismo que se guarda antes de cada shot); si el rango es honesto, ~8 de cada 10 caen dentro. En Dial-in, la elipse es el rango del 80 % de la predicción: <code>tiempo ± 1,28·margen</code>, <code>ratio ± 1,28·margen del líquido / dosis</code>.</li>`;
 }
 $("#verFx").onclick = () => { pintarFormulas(); $("#modal").hidden = false; };
 $("#cerrarFx").onclick = () => { $("#modal").hidden = true; };
@@ -444,7 +552,7 @@ const PINTA = { 1: pintarRegla, 2: pintarDiana, 3: pintarLlegar, 4: pintarSim, 5
 function pintarPaso() { nClip = 0; iniciarSim(); PINTA[S.paso](); }
 function todo() {
   X = contexto(DATA, CAFES, S.cafe, S.perfil, S.tueste);
-  REC = receta(X); EXP = experimento(X, REC);
+  REC = receta(X); EXP = experimento(X, REC); SIG = siguiente(X, REC);
   MEJOR = DATA.filter(s => s.c === S.cafe && esBueno(s, S.perfil)).sort((a, b) => b.g - a.g || b.fecha.localeCompare(a.fecha))[0] || null;
   document.documentElement.style.setProperty("--accent", PERFIL_COLOR[S.perfil]);
   $("#nShots").textContent = `${DATA.length} shots · ${CAFES.length} ${CAFES.length === 1 ? "café" : "cafés"}`;

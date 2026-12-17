@@ -57,9 +57,13 @@ function _diana(cafe, perfil, o, v112) {
   const D = DianaCalc.DIANA, guardado = { RELAJA_ANCLA: D.RELAJA_ANCLA, LIMITE_POR_SHOT: D.LIMITE_POR_SHOT };
   if (v112) { D.RELAJA_ANCLA = 0; D.LIMITE_POR_SHOT = 0; }
   try {
-    const ev = DianaCalc.evolutiva(DATA.filter(s => s.c === cafe).map(s => s._o), o, perfil), a = ev.actual, h = semi(o);
+    // v1.15: diana jerárquica (centro del café + desplazamiento del perfil), igual que la app
+    const ev = DianaCalc.para(DATA.map(s => s._o), cafe, o, perfil, { cestaMin: CFG.CESTA[0], k: CFG.VOLUMETRICO ? CFG.RET : 0 });
+    const a = ev.actual, h = semi(o), eo = DianaCalc.objetivoEfectivo(o, ev);
     return { n: ev.buenos, sw: a.peso, ancla: a.ancla ?? D.PESO_ANCLA, lim: a.limite ?? D.LIMITE_CENTRO, u: a.u, v: a.v, f: a.factor,
-      t: a.t, r: a.ratio, rt: a.factor * h.ht, rr: a.factor * h.hr, activa: ev.personal_activa, lejos: Math.hypot(a.u, a.v) > 1, evid: ev.evidencia };
+      t: eo.t_obj, r: eo.ratio_obj, rt: a.factor * h.ht, rr: a.factor * h.hr, activa: ev.personal_activa || !!eo.limitada,
+      lejos: Math.hypot(a.u, a.v) > 1, evid: ev.evidencia, jer: ev.jerarquica,
+      notas: DianaCalc.explicar(ev, perfil) };
   } finally { Object.assign(D, guardado); }
 }
 function contexto(shots, cafes, cafe, perfil, tueste) {
@@ -76,7 +80,9 @@ function contexto(shots, cafes, cafe, perfil, tueste) {
   return { shots, cafes, cafe, perfil, tueste, o, m: mm, mctx, listo: !!m.listo, tgt,
     mt: { b: mm.b, c: mm.c, bases: mm.bases, cuenta: mm.cuenta, media: mm.base_media, n: mm.n },
     mp: { e: mm.e, agua: mm.agua, cuenta: mm.cuenta, media: mm.agua_media, n: mm.n },
-    et: m.et ?? null, ep: m.ep ?? null, dm, d12, ultimo };
+    // v1.16: margen del tiempo de ESTE café (tu última molienda y la dosis habitual)
+    et: m.n && m.et != null ? ModeloCalc.margenT(m, cafe, ultimo ? ultimo._n.mol : (m.inc ? m.inc.mc : 10), CFG.HABITUAL) : null,
+    ep: m.ep ?? null, dm, d12, ultimo };
 }
 const _map = x => x && { mol: x.molienda, d: x.dosis, t: x.tiempo, p: x.peso, r: x.ratio, corte: x.corte, tNat: x.tiempo_natural, pNat: x.peso_natural, g: x.gusto, gu: x.gusto_u, _x: x };
 function simular(ctx, mol, d, corte = false, ratioCorte = null) { return _map(ModeloCalc.simular(ctx.m, ctx.mctx, mol, d, corte ? ratioCorte : null)); }
@@ -90,6 +96,34 @@ function experimento(ctx, rec) {
   else if (x.palanca === "molienda") e.txt = `Molienda ${fmt(x.de)} → ${fmt(x.a)} (más ${(x.a > x.de) === CFG.ALTO_GRUESO ? "grueso" : "fino"})`;
   else e.txt = x.a === null ? "Deja que pare sola (sin cortar)" : `Córtalo antes: ≈ ${fmt(x.a, 0)} g`;
   return e;
+}
+/* v1.17 · Siguiente shot: desde tu último shot de este café, una sola cosa (o la predicción) */
+function siguiente(ctx, rec) {
+  const u = ctx.ultimo && ctx.ultimo._o;
+  if (!ctx.listo || !u || !rec) return null;
+  const ult = { molienda: +u.molienda, dosis: +u.dosis, corteG: u.corte_manual ? +u.peso : null };
+  const x = ModeloCalc.aprender(ctx.m, ctx.mctx, ult, null, rec._x);
+  if (!x) return null;
+  const e = _map(x), seg = ModeloCalc.evaluar(ctx.m, ctx.mctx, rec._x.molienda, rec._x.dosis, rec._x.corte ? rec._x.peso : null);
+  Object.assign(e, { palanca: x.palanca, sd: x.sd_t, gSeg: seg.gusto, igual: x.palanca === "segura" });
+  if (x.palanca === "dosis") e.txt = `Dosis ${fmt(ult.dosis)} → ${fmt(x.dosis)} g`;
+  else if (x.palanca === "molienda") e.txt = `Molienda ${fmt(ult.molienda)} → ${fmt(x.molienda)} (más ${(x.molienda > ult.molienda) === CFG.ALTO_GRUESO ? "grueso" : "fino"})`;
+  else if (x.palanca === "corte") e.txt = x.corte_g === null ? "Deja que pare sola (sin cortar)"
+    : ult.corteG === null ? `Córtalo antes: ≈ ${fmt(x.corte_g, 0)} g` : `Corte ${fmt(ult.corteG, 0)} → ${fmt(x.corte_g, 0)} g`;
+  else if (x.palanca === "repetir") e.txt = "Repite tu último shot";
+  else e.txt = "Haz la predicción";
+  return e;
+}
+/* v1.18 · Mapa de recetas (nota esperada en molienda × dosis) y predicho frente a real */
+function mapaRecetas(ctx) {
+  if (!ctx.listo) return [];
+  const u = ctx.ultimo && ctx.ultimo._o;
+  return ModeloCalc.mapa(ctx.m, ctx.mctx, u ? { molienda: +u.molienda, dosis: +u.dosis } : null);
+}
+let _pvr = null;
+function predichoReal() {
+  if (!_pvr || _pvr.n !== DATA.length) _pvr = { n: DATA.length, filas: ModeloCalc.predichoReal(DATA.map(s => s._o), CFG.ALTO_GRUESO) };
+  return _pvr.filas;
 }
 function gustoEsperado(shots, cafe, perfil, r, t, o) {
   return ModeloCalc.gusto(shots.filter(s => s.c === cafe).map(s => s._n), perfil, r, t, semi(o));

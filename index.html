@@ -9,11 +9,11 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Espresso Lab">
-  <meta name="espresso-version" content="1.13.1">
+  <meta name="espresso-version" content="1.19.0">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=1.13.1">
+  <link rel="stylesheet" href="styles.css?v=1.19.0">
 </head>
 <body>
 <div class="ambient" aria-hidden="true"><span class="orb o1"></span><span class="orb o2"></span><span class="grain"></span></div>
@@ -77,6 +77,15 @@
           <input id="origen" placeholder="Etiopía, lavado…" autocomplete="off">
         </div>
         <div class="field">
+          <span class="lbl">Proceso <i class="tip" title="Viene en el paquete. Opcional: aún no cambia la receta; sirve para que la app aprenda si los cafés del mismo proceso se parecen.">?</i></span>
+          <div class="seg proc" id="proceso"></div>
+        </div>
+        <div class="field">
+          <label for="variedad">Variedad <i class="tip" title="Viene en el paquete (SL28, Geisha…). Opcional.">?</i></label>
+          <input id="variedad" list="variedadesList" placeholder="SL28, Bourbon… (opcional)" autocomplete="off">
+          <datalist id="variedadesList"></datalist>
+        </div>
+        <div class="field">
           <label for="notasEsp">Notas del tostador <i class="tip" title="Lo que dice el paquete. Es solo referencia: lo que tú buscas se elige en el paso 2.">?</i></label>
           <input id="notasEsp" placeholder="cacao, limón, caramelo…" autocomplete="off">
         </div>
@@ -109,6 +118,7 @@
         <header class="card-h"><span class="step">3</span><h2>Receta</h2>
           <span class="pill mode" id="modeTag" hidden title="La máquina corta sola: solo controlas molienda y peso seco">auto-stop</span>
           <span class="hint" id="grindHint"></span></header>
+        <p class="rec-seguida" id="recSeguida" hidden aria-live="polite"></p>
         <div class="switches pre">
           <label class="switch"><input type="checkbox" id="transicion"><span class="track"></span>Primer shot tras cambiar molienda</label>
           <label class="switch"><input type="checkbox" id="purgado"><span class="track"></span>Purgué el molino tras cambiar</label>
@@ -241,6 +251,11 @@
             <button type="button" data-v="0">Equili&shy;brado</button><button type="button" data-v="1">Denso</button><button type="button" data-v="2">Muy denso</button>
           </div>
         </div>
+        <details class="field sabor" id="saborBox">
+          <summary><span class="lbl">Perfil de sabor <small>opcional · 1 poco – 5 mucho</small></span><span class="sabor-res" id="saborRes"></span></summary>
+          <div class="sabor-rows" id="sabor"></div>
+          <span class="mini">Toca otra vez el mismo número para dejarlo sin valorar. Aún no cambia la receta: la app aprenderá qué escalas ayudan.</span>
+        </details>
         <div class="field">
           <label for="notas">Comentario</label>
           <input id="notas" placeholder="Opcional" autocomplete="off">
@@ -302,6 +317,7 @@
           <span><i class="lg dv-ghost"></i>dianas anteriores</span><span><i class="lg dv-good"></i>shot bueno</span>
           <span><i class="lg dv-ok"></i>correcto, no la mueve</span><span><i class="lg dv-bad"></i>con defecto</span>
           <span><i class="lg now"></i>este shot</span><span><i class="lg next"></i>siguiente</span>
+          <span><i class="lg dv-pred"></i>predicción · 80 %</span><span><i class="lg dv-sig"></i>siguiente shot (modelo)</span>
         </div>
         </details>
       </article>
@@ -507,11 +523,11 @@
 </div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script src="diana-calc.js?v=1.13.1"></script>
-<script src="diana-dibujo.js?v=1.13.1"></script>
-<script src="modelo-calc.js?v=1.13.1"></script>
-<script src="datos-locales.js?v=1.13.1"></script>
-<script src="app.js?v=1.13.1"></script>
-<script src="movil.js?v=1.13.1"></script>
+<script src="diana-calc.js?v=1.19.0"></script>
+<script src="diana-dibujo.js?v=1.19.0"></script>
+<script src="modelo-calc.js?v=1.19.0"></script>
+<script src="datos-locales.js?v=1.19.0"></script>
+<script src="app.js?v=1.19.0"></script>
+<script src="movil.js?v=1.19.0"></script>
 </body>
 </html>

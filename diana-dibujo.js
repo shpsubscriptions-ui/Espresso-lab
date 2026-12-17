@@ -63,8 +63,10 @@
     const visibles = ui.hasta == null ? todos : todos.slice(0, ui.hasta);
     const enVivo = ui.hasta == null;
     const cur = enVivo ? opts.cur : null, nx = enVivo ? opts.nx : null;
-    const d = C().evolutiva(visibles, obj, perfil);
-    const dFinal = enVivo ? d : C().evolutiva(todos, obj, perfil);
+    // v1.15: prev = punto de partida jerárquico (centro del café + perfil), calculado con TODOS tus shots
+    const prev = opts.prev || null;
+    const d = C().evolutiva(visibles, obj, perfil, prev);
+    const dFinal = enVivo ? d : C().evolutiva(todos, obj, perfil, prev);
 
     // v1.11: si la tarjeta está oculta (pantallas del móvil) su ancho es 0: se usa el de la ventana
     const estrecho = (el.parentElement?.clientWidth || root.innerWidth || 640) < 520;
@@ -80,6 +82,11 @@
                 obj.ratio_obj - mr - .05, ...todos.map(ratio)];
     if (opts.cur) { ts.push(opts.cur.t); rs.push(opts.cur.r); }
     if (opts.nx) { ts.push(opts.nx.t); rs.push(opts.nx.r); }
+    // v1.18: zona de aterrizaje de la predicción y siguiente shot (solo en vivo)
+    // (con un shot en vivo manda la flecha «siguiente» de las reglas: el rombo del modelo se oculta)
+    const pred = enVivo ? opts.pred : null, sigP = enVivo && !opts.cur ? opts.sig : null;
+    if (pred) { ts.push(pred.t - pred.mt, pred.t + pred.mt); rs.push(pred.r - pred.mr, pred.r + pred.mr); }
+    if (sigP) { ts.push(sigP.t); rs.push(sigP.r); }
     const x0 = Math.floor((Math.min(...ts) - 1) / 2) * 2, x1 = Math.ceil((Math.max(...ts) + 1) / 2) * 2;
     const y0 = Math.max(0, Math.floor((Math.min(...rs) - .05) * 10) / 10), y1 = Math.ceil((Math.max(...rs) + .05) * 10) / 10;
     const X = v => M.l + (v - x0) / (x1 - x0) * (W - M.l - M.r);
@@ -138,6 +145,18 @@
       d.estela.slice(1, -1).forEach(e => svg("circle", { cx: X(e.t), cy: Y(e.ratio), r: 2.6, class: "dv-stop" }, el));
     }
 
+    // --- v1.15: punto de partida de tu diana (centro del café + perfil) si no es la teórica
+    if (d.jerarquica) {
+      const P = d.partida, px = X(P.t), py = Y(P.ratio);
+      svg("path", { d: `M${px} ${py - 6}L${px + 6} ${py}L${px} ${py + 6}L${px - 6} ${py}Z`, class: "dv-partida" }, el);
+      text(el, px + 9, py + 14, "partida", { class: "dv-lbl dv-lbl-teo" });
+    }
+    const limSage = d.previa && d.previa.ratio_max;
+    if (limSage && limSage < y1 && limSage > y0) {   // ratio máximo con la Sage parando sola
+      svg("line", { x1: M.l, x2: W - M.r, y1: Y(limSage), y2: Y(limSage), class: "dv-limite" }, el);
+      text(el, W - M.r, Y(limSage) - 6, "máx. Sage", { class: "dv-lbl dv-lbl-teo", "text-anchor": "end" });
+    }
+
     // --- Tu diana: zona con halo, borde de acento y cruz (igual que la teórica si aún no hay shots buenos)
     const A = d.actual, z = zona(obj, A.factor, kx, ky), ax = X(A.t), ay = Y(A.ratio);
     const g = svg("g", { class: "dv-mine", transform: `translate(${ax} ${ay})` }, el);
@@ -153,6 +172,25 @@
       g.animate([{ transform: `translate(${p.x}px, ${p.y}px) scale(${p.f / A.factor})` }, { transform: `translate(${ax}px, ${ay}px) scale(1)` }],
                 { duration: 700, easing: "cubic-bezier(.3,.9,.3,1)" });
     ui.prev = { x: ax, y: ay, f: A.factor, n: d.buenos };
+
+    // --- v1.18: dónde caerá la predicción (rango del 80 %) y el siguiente shot recomendado
+    if (pred) {
+      const px = X(pred.t), py = Y(pred.r), rx = Math.max(4, pred.mt * kx), ry = Math.max(4, pred.mr * ky);
+      const gp = svg("g", { class: "dv-pred" }, el);
+      svg("ellipse", { cx: px, cy: py, rx, ry, class: "dv-pred-zona" }, gp);
+      svg("path", { d: `M${px - 6} ${py - 6}L${px + 6} ${py + 6}M${px + 6} ${py - 6}L${px - 6} ${py + 6}`, class: "dv-pred-x" }, gp);
+      text(gp, px, py - ry - 6, "predicción · 80 %", { class: "dv-lbl dv-lbl-pred", "text-anchor": "middle" });
+      if (!compacta()) svg("title", {}, gp).textContent =
+        `Si haces la predicción, 8 de cada 10 veces caerá dentro: ${fmt(pred.t - pred.mt, 0)}–${fmt(pred.t + pred.mt, 0)} s · ` +
+        `1:${(pred.r - pred.mr).toFixed(2)}–${(pred.r + pred.mr).toFixed(2)}`;
+    }
+    if (sigP) {
+      const qx = X(sigP.t), qy = Y(sigP.r);
+      const gs = svg("g", { class: "dv-sig" }, el);
+      svg("path", { d: `M${qx} ${qy - 8}L${qx + 8} ${qy}L${qx} ${qy + 8}L${qx - 8} ${qy}Z` }, gs);
+      const izq = qx > W - 150;
+      text(gs, qx + (izq ? -12 : 12), qy + 4, "siguiente shot", { class: "dv-lbl dv-lbl-sig", "text-anchor": izq ? "end" : "start" });
+    }
 
     // --- Shots visibles
     const sinDetalles = compacta();
@@ -221,13 +259,13 @@
     const A = d.actual, T = d.teorica, fr = A.ratio - T.ratio, ft = A.t - T.t, sg = x => (x >= 0 ? "+" : "−");
     set("dvMine", `1:${A.ratio.toFixed(2)} · ${fmt(A.t, 1)} s`);
     set("dvTeo", `1:${T.ratio.toFixed(2)} · ${fmt(T.t, 1)} s`);
-    set("dvShift", d.buenos ? `ratio ${sg(fr)}${Math.abs(fr).toFixed(2)} · tiempo ${sg(ft)}${fmt(Math.abs(ft), 1)} s` : "Sin desplazar");
+    set("dvShift", d.buenos || d.jerarquica ? `ratio ${sg(fr)}${Math.abs(fr).toFixed(2)} · tiempo ${sg(ft)}${fmt(Math.abs(ft), 1)} s` : "Sin desplazar");
     const ev = byId("dvEvi"); if (ev) ev.dataset.lvl = { "sin datos": 0, baja: 1, media: 2, alta: 3 }[d.evidencia];
     set("dvEviTxt", esc(d.evidencia)); set("dvBadge", `Evidencia: ${esc(d.evidencia)}`);
     const bar = byId("dvEviBar"); if (bar) bar.style.width = `${Math.min(100, d.buenos / 8 * 100)}%`;
     set("dvEviNote", d.buenos
       ? `${d.buenos} shot${d.buenos === 1 ? "" : "s"} bueno${d.buenos === 1 ? "" : "s"} · radio ${Math.round(A.factor * 100)} % del teórico`
-      : "Aún no hay shots buenos: diana teórica.");
+      : d.jerarquica ? "Aún no hay shots buenos de este perfil: parte del centro de este café." : "Aún no hay shots buenos: diana teórica.");
     const s = visibles[visibles.length - 1];
     const linea = (x, etiqueta) => {
       const por = C().motivo(x, perfil);
@@ -241,8 +279,9 @@
       html += `<br><span class="dv-vivo">Este shot (sin guardar): ${por ? `no la moverá: ${esc(por)}` : "<b>al guardarlo moverá tu diana</b>"}</span>`;
     }
     set("dvLast", html);
-    set("dvMode", d.personal_activa ? "La distancia al objetivo se mide respecto a tu diana."
-      : `La distancia se mide respecto a la teórica hasta tener ${C().DIANA.MIN_SHOTS} shots buenos con «${esc(perfil)}».`);
+    const notas = (C().explicar ? C().explicar(d, perfil) : []).map(x => `<br>${esc(x)}`).join("");   // v1.15
+    set("dvMode", (d.personal_activa ? "La distancia al objetivo se mide respecto a tu diana."
+      : `La distancia se mide respecto a la teórica hasta tener ${C().DIANA.MIN_SHOTS} shots buenos con «${esc(perfil)}» (o ${C().DIANA.MIN_SHOTS} de este café).`) + notas);
   }
 
   /* Reproducir: empieza en 0 shots y añade uno cada PASO_MS; la diana se desliza en cada paso. */

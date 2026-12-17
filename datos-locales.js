@@ -9,8 +9,9 @@
    (la misma interfaz que en el PC) y las responde aquí. Por eso app.js,
    index.html y styles.css son prácticamente los del PC.
 
-   Lógica equivalente a la versión de PC 1.9.0 (nueva cata, receta recomendada,
-   detalle del historial) + 1.10 (diana evolutiva, cálculo en diana-calc.js).
+   Lógica equivalente a la versión de PC 1.19.0. Los cálculos pesados están en los mismos
+   archivos que el PC: diana-calc.js (diana jerárquica, v1.15) y modelo-calc.js (modelo, margen
+   por café v1.16, «Siguiente shot» v1.17, gráficos v1.18, frescura v1.19).
 
    Secciones (equivalen a los archivos de Python):
      1. config.py       valores por defecto y «Mi equipo»
@@ -49,7 +50,7 @@
   /* =========================== 1. config =========================== */
   const config = {
     APP_NAME: "Espresso Lab",
-    VERSION: "1.13.1-movil",
+    VERSION: "1.19.0-movil",
     NUMERO_ALTO_ES_GRUESO: true,
     PASO_MOLIENDA: 1,
     MAX_PASOS_POR_CAMBIO: 4,
@@ -71,6 +72,11 @@
     PRIMERAS_GOTAS_MIN:8, PRIMERAS_GOTAS_MAX:12, MIN_SHOTS_MOLIENDA_VALIDADA:3,
     CAFE_FRESCO_DIAS: 4,
     CAFE_PASADO_DIAS: 35,
+    // v1.14 · datos para el motor estadístico (= core/config.py)
+    PROCESOS: ["Lavado", "Natural", "Honey", "Anaeróbico", "Otro"],
+    VARIEDADES_SUGERIDAS: ["Bourbon", "Typica", "Caturra", "Catuaí", "Geisha", "SL28", "SL34", "Heirloom",
+      "Pacamara", "Castillo", "Mundo Novo", "Batian", "Ruiru 11", "Pink Bourbon"],
+    ESCALAS_SABOR: ["acidez", "dulzor", "amargor", "claridad", "balance"],
     TUESTES: {
       "Claro": { ratio: [2.2, 3.0], tiempo: [25, 35] },
       "Medio": { ratio: [2.0, 2.5], tiempo: [25, 32] },
@@ -153,9 +159,16 @@
 
   /* =========================== 2. models =========================== */
   const CAMPOS = ["cafe", "origen", "tueste", "perfil", "molienda", "dosis", "tiempo", "peso", "defecto", "intensidad",
-    "cuerpo", "gusto", "notas_cata", "plano", "canalizacion", "notas_esperadas", "notas", "fecha", "fecha_tueste", "corte_manual", "primeras_gotas", "flujo", "color_final", "grumos", "transicion", "purgado", "molienda_anterior"];
-  const FLOATS = ["molienda", "dosis", "tiempo", "peso", "primeras_gotas", "molienda_anterior"], INTS = { intensidad: 1, cuerpo: 0, gusto: 3 };
-  const BOOLS = ["plano", "canalizacion", "corte_manual", "transicion", "purgado"];
+    "cuerpo", "gusto", "notas_cata", "plano", "canalizacion", "notas_esperadas", "notas", "fecha", "fecha_tueste", "corte_manual", "primeras_gotas", "flujo", "color_final", "grumos", "transicion", "purgado", "molienda_anterior",
+    // v1.14 (mismo orden que core/models.py)
+    "uid", "proceso", "variedad", "acidez", "dulzor", "amargor", "claridad", "balance",
+    "pred_tiempo", "pred_t_lo", "pred_t_hi", "pred_peso", "pred_p_lo", "pred_p_hi", "pred_modelo",
+    "rec_molienda", "rec_dosis", "rec_corte", "rec_origen", "receta_seguida"];
+  const MEDIDAS = ["molienda", "dosis", "tiempo", "peso", "primeras_gotas", "molienda_anterior"];
+  const FLOATS = MEDIDAS.concat(["pred_tiempo", "pred_t_lo", "pred_t_hi", "pred_peso", "pred_p_lo", "pred_p_hi", "rec_molienda", "rec_dosis"]);
+  const ESCALAS = ["acidez", "dulzor", "amargor", "claridad", "balance"];
+  const INTS = { intensidad: 1, cuerpo: 0, gusto: 3, acidez: 0, dulzor: 0, amargor: 0, claridad: 0, balance: 0 };
+  const BOOLS = ["plano", "canalizacion", "corte_manual", "transicion", "purgado", "rec_corte", "receta_seguida"];
   const SEP_NOTAS = " | ";
 
   function nuevoShot(d) {
@@ -169,6 +182,13 @@
       primeras_gotas: d.primeras_gotas ?? 0, flujo: d.flujo || "normal", color_final: d.color_final || "marron",
       grumos: d.grumos || "algunos", transicion: !!d.transicion, purgado: !!d.purgado,
       molienda_anterior: d.molienda_anterior ?? 0,
+      // v1.14
+      uid: d.uid ?? "", proceso: d.proceso ?? "", variedad: d.variedad ?? "",
+      acidez: d.acidez ?? 0, dulzor: d.dulzor ?? 0, amargor: d.amargor ?? 0, claridad: d.claridad ?? 0, balance: d.balance ?? 0,
+      pred_tiempo: d.pred_tiempo ?? 0, pred_t_lo: d.pred_t_lo ?? 0, pred_t_hi: d.pred_t_hi ?? 0,
+      pred_peso: d.pred_peso ?? 0, pred_p_lo: d.pred_p_lo ?? 0, pred_p_hi: d.pred_p_hi ?? 0, pred_modelo: d.pred_modelo ?? "",
+      rec_molienda: d.rec_molienda ?? 0, rec_dosis: d.rec_dosis ?? 0, rec_corte: !!d.rec_corte, rec_origen: d.rec_origen ?? "",
+      receta_seguida: !!d.receta_seguida,
     };
   }
   const ratio = s => s.dosis ? s.peso / s.dosis : 0;
@@ -218,6 +238,7 @@
       const b = Math.trunc(parseFloat(row.balance || 0));
       row.defecto = b < 0 ? "Agrio" : b > 0 ? "Áspero / astringente" : "Ninguno";
       row.intensidad = Math.abs(b) >= 2 ? "3" : "1";
+      row.balance = "0";   // v1.14: «balance» es ahora una escala de sabor 1-5
     }
     if ("acido_y_amargo" in row && !row.canalizacion) row.canalizacion = row.acido_y_amargo;
     if (row.nota_perfil !== undefined && row.nota_perfil !== "" && (row.gusto === undefined || row.gusto === "")) {
@@ -234,12 +255,54 @@
       else d[c] = v ?? "";
     }
     if (!d.defecto) d.defecto = "Ninguno";
+    for (const e of ESCALAS) if (!(d[e] >= 0 && d[e] <= 5)) d[e] = 0;   // v1.14: fuera de 1-5 = sin valorar
     return nuevoShot(d);
   }
 
   /* =========================== 3. storage =========================== */
   function cargar() {
-    try { return (JSON.parse(localStorage.getItem(CLAVE_SHOTS) || "[]")).map(desdeFila); } catch { return []; }
+    let shots;
+    try { shots = (JSON.parse(localStorage.getItem(CLAVE_SHOTS) || "[]")).map(desdeFila); } catch { return []; }
+    asignarUids(shots);
+    return shots;
+  }
+  /* v1.14 · SHA-1 (para el uid estable de los shots antiguos, igual que hashlib.sha1 del PC) */
+  function sha1(texto) {
+    const b = new TextEncoder().encode(texto), n = b.length, L = ((n + 8) >> 6) + 1, w = new Uint32Array(L * 16);
+    for (let i = 0; i < n; i++) w[i >> 2] |= b[i] << (24 - 8 * (i & 3));
+    w[n >> 2] |= 0x80 << (24 - 8 * (n & 3));
+    w[L * 16 - 1] = n * 8;
+    let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+    const W = new Uint32Array(80), rol = (x, k) => (x << k) | (x >>> (32 - k));
+    for (let o = 0; o < w.length; o += 16) {
+      for (let t = 0; t < 80; t++) W[t] = t < 16 ? w[o + t] : rol(W[t - 3] ^ W[t - 8] ^ W[t - 14] ^ W[t - 16], 1);
+      let a = h0, bb = h1, c = h2, d = h3, e = h4;
+      for (let t = 0; t < 80; t++) {
+        const f = t < 20 ? (bb & c) | (~bb & d) : t < 40 ? bb ^ c ^ d : t < 60 ? (bb & c) | (bb & d) | (c & d) : bb ^ c ^ d;
+        const k = t < 20 ? 0x5A827999 : t < 40 ? 0x6ED9EBA1 : t < 60 ? 0x8F1BBCDC : 0xCA62C1D6;
+        const tmp = (rol(a, 5) + f + e + k + W[t]) >>> 0;
+        e = d; d = c; c = rol(bb, 30) >>> 0; bb = a; a = tmp;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + bb) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+    }
+    return [h0, h1, h2, h3, h4].map(x => x.toString(16).padStart(8, "0")).join("");
+  }
+  /* str() de Python: los float con «.0» (10.0), los int sin él */
+  const pyFloat = x => (Number.isInteger(x) ? x.toFixed(1) : String(x));
+  function uidEstable(s, rep = 0) {
+    const clave = [s.fecha, s.cafe, pyFloat(+s.molienda), pyFloat(+s.dosis), pyFloat(+s.tiempo), pyFloat(+s.peso),
+                   String(Math.trunc(+s.gusto)), String(rep)].join("|");
+    return "h-" + sha1(clave).slice(0, 10);
+  }
+  function asignarUids(shots) {
+    const vistos = new Set(shots.filter(s => s.uid).map(s => s.uid));
+    for (const s of shots) {
+      if (s.uid) continue;
+      let k = 0;
+      while (vistos.has(uidEstable(s, k))) k++;
+      s.uid = uidEstable(s, k);
+      vistos.add(s.uid);
+    }
   }
   function guardarTodos(shots) { localStorage.setItem(CLAVE_SHOTS, JSON.stringify(shots)); }
   const deCafe = n => cargar().filter(s => s.cafe === n);
@@ -253,8 +316,8 @@
 
   /* CSV con el mismo formato que data/shots.csv del PC (separador ; y BOM para Excel) */
   function aCSV(shots) {
-    const q = v => { const s = pyStr(v); return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    return "\uFEFF" + [CAMPOS.join(";"), ...shots.map(s => CAMPOS.map(c => q(s[c])).join(";"))].join("\r\n") + "\r\n";
+    const q = (v, c) => { const s = c in INTS ? String(Math.trunc(+v || 0)) : pyStr(v); return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    return "\uFEFF" + [CAMPOS.join(";"), ...shots.map(s => CAMPOS.map(c => q(s[c], c)).join(";"))].join("\r\n") + "\r\n";
   }
   function leerCSV(texto) {
     texto = texto.replace(/^\uFEFF/, "");
@@ -278,7 +341,9 @@
     if (!filas.length) return [];
     const cab = filas[0].map(x => x.trim());
     if (!cab.includes("cafe") || !cab.includes("molienda")) throw new Error("El archivo no parece un historial de Espresso Lab (falta la cabecera).");
-    return filas.slice(1).map(f => desdeFila(Object.fromEntries(cab.map((h, i) => [h, f[i] ?? ""]))));
+    const shots = filas.slice(1).map(f => desdeFila(Object.fromEntries(cab.map((h, i) => [h, f[i] ?? ""]))));
+    asignarUids(shots);   // v1.14: los CSV antiguos (sin uid) reciben el mismo uid que en el PC
+    return shots;
   }
   const huella = s => [s.cafe, s.fecha, s.molienda, s.dosis, s.tiempo, s.peso].join("|");
 
@@ -388,11 +453,13 @@
     opciones.sort((a,b)=>score(a)-score(b));
     return [opciones[0][0],opciones[0][1],opciones[0][3]];
   }
-  function diagnosticar(shot, sPorPaso = null, retencion = null, sPorGramo = null, aguaMaquina = null, historial = []) {
+  function diagnosticar(shot, sPorPaso = null, retencion = null, sPorGramo = null, aguaMaquina = null, historial = [], todos = null) {
     // v1.10: desde DIANA.MIN_SHOTS shots buenos de este café y «Hoy busco», el objetivo es tu diana
     // (mismo ancho que la teórica, centro desplazado). Antes, la teórica. El resto de reglas no cambia.
     const teo = objetivos(shot.tueste, shot.perfil);
-    const obj = window.DianaCalc ? DianaCalc.objetivoEfectivo(teo, DianaCalc.evolutiva(historial, teo, shot.perfil)) : teo;
+    // v1.15: con `todos` (todos tus shots), diana jerárquica: centro del café + desplazamiento del perfil
+    const obj = window.DianaCalc ? DianaCalc.objetivoEfectivo(teo, todos !== null
+      ? dianaPara(todos, shot.cafe, teo, shot.perfil, historial) : DianaCalc.evolutiva(historial, teo, shot.perfil)) : teo;
     const dist = distancias(shot, obj);
     dist.respecto_a = obj.personal ? "tu diana" : "teórica";
     const eR = dist.ratio, eT = dist.tiempo;
@@ -675,6 +742,12 @@
     return subirDosis("Sin defectos, poco expresivo", "Más dosis suele dar más intensidad.");
   }
 
+  /* v1.15 · = core/diana.py para(): alcance de la Sage con la retención (solo volumétrica) */
+  function dianaPara(todos, cafe, teo, perfil, propios = null) {
+    const k = config.MODO_MAQUINA === "volumetrico" ? config.RETENCION_G_POR_G : 0;
+    return DianaCalc.para(todos, cafe, teo, perfil, { cestaMin: +config.DOSIS_CESTA[0], k }, propios);
+  }
+
   /* =========================== 5. calibration =========================== */
   function ajuste(gs, ds, ys, pesos = null) {
     pesos=pesos||gs.map(()=>1);const sw=pesos.reduce((a,b)=>a+b,0);
@@ -821,7 +894,7 @@
       ? "Aún no hay shots de este café: guarda el primero y aquí aparecerá tu receta."
       : "Elige un café para ver su receta recomendada." });
     const r = buscar(base, perfil, cafe);
-    const pred = prediccionReceta(base, delCafe, perfil, cafe), mejor = mejorRecetaReal(base, perfil, r);
+    const pred = prediccionReceta(base, delCafe, perfil, cafe, shots), mejor = mejorRecetaReal(base, perfil, r);
     Object.assign(salida, { prediccion: pred, mejor, coincide: coincidenRecetas(pred, mejor) });
     if (r.tipo === "datos") {
       const m = r.recetas[0];
@@ -844,9 +917,9 @@
   }
   const CONF_DIANA = { "sin datos": "baja", baja: "baja", media: "media", alta: "alta" };
   /* v1.11 · como _prediccion() de recomendador.py: receta para dar en el centro de la diana */
-  function prediccionReceta(base, delCafe, perfil, cafe) {
+  function prediccionReceta(base, delCafe, perfil, cafe, todos = null) {
     const teo = objetivos(base[base.length - 1].tueste, perfil);
-    const d = DianaCalc.evolutiva(delCafe, teo, perfil), obj = DianaCalc.objetivoEfectivo(teo, d);
+    const d = dianaPara(todos !== null ? todos : delCafe, cafe || "", teo, perfil, delCafe), obj = DianaCalc.objetivoEfectivo(teo, d);
     const est = estimar(base, obj, perfil, cafe), cal = calibrar(base);
     const calibrado = !!(cal && Math.abs(cal.b) > 1e-6);
     const peso = est.peso_esperado, dosis = est.dosis;
@@ -910,8 +983,8 @@
     return { origen: "resultados", cafe, molienda, dosis, peso, ratio: round(peso / dosis, 2), tiempo, corte, n,
       gusto, confianza: DianaCalc.evidencia(n), explicacion, _peso_total: sw };
   }
-  function estimacionModelo(delCafe, perfil, cafe) {
-    const p = prediccionReceta(delCafe, delCafe, perfil, cafe);
+  function estimacionModelo(delCafe, perfil, cafe, todos = null) {
+    const p = prediccionReceta(delCafe, delCafe, perfil, cafe, todos);
     const molino = p.calibrado ? `tu molino calibrado (${p.n_cal} shots)` : "la molienda de tu último shot (molino aún sin calibrar)";
     const que = perfil === "Equilibrado" ? "un shot equilibrado" : perfil.toLowerCase();
     let explicacion = `Aún no tienes shots de ${cafe} con ${que} que te gustaran (4–5/5). ` +
@@ -942,9 +1015,9 @@
     }
     const delCafe = cafePred ? base.filter(s => s.cafe === cafePred) : [];
     const pred = delCafe.length ? prediccionV113(shots, delCafe, perfil, cafePred) : null;
-    let est, exp = null;
-    if (pred) [est, exp] = pred;
-    else if (delCafe.length) { est = estimacionModelo(delCafe, perfil, cafePred); est.origen = "reglas"; }
+    let est, exp = null, sig = null;
+    if (pred) [est, exp, sig] = pred;
+    else if (delCafe.length) { est = estimacionModelo(delCafe, perfil, cafePred, shots); est.origen = "reglas"; }
     else est = estimacionTeorica(perfil, tueste || (base.length ? base[base.length - 1].tueste : "Medio"));
     // --- tu mejor receta REAL de ese perfil (referencia) ---
     let mejorReal = null, clMejor = null;
@@ -969,7 +1042,7 @@
       cafe: s.cafe, fecha: s.fecha, molienda: s.molienda, dosis: s.dosis, peso: s.peso, tiempo: round(s.tiempo),
       ratio: round(ratio(s), 2), corte: !!s.corte_manual, gusto: Math.trunc(+s.gusto || 0), notas: notasLista(s),
       perfil_buscado: s.perfil, es_perfil: esBueno(s, perfil) }));
-    return { perfil, cafe, estimacion: est, mejor_real: mejor, experimento: exp, otras, n_otras: validos.length,
+    return { perfil, cafe, estimacion: est, mejor_real: mejor, experimento: exp, siguiente: sig, otras, n_otras: validos.length,
       n_perfil: validos.filter(([, s]) => esBueno(s, perfil)).length };
   }
 
@@ -978,7 +1051,7 @@
     const cafes = [...new Set(shots.map(s => s.cafe))], ns = shots.map(ModeloCalc.normalizar);
     const m = ModeloCalc.ajustar(ns, cafes, config.NUMERO_ALTO_ES_GRUESO);
     const teo = objetivos(delCafe[delCafe.length - 1].tueste, perfil);
-    const d = DianaCalc.evolutiva(delCafe, teo, perfil), obj = DianaCalc.objetivoEfectivo(teo, d);
+    const d = dianaPara(shots, cafe, teo, perfil, delCafe), obj = DianaCalc.objetivoEfectivo(teo, d);   // v1.15
     const ctx = { cafe, perfil, nsCafe: ns.filter(x => x.cafe === cafe),
       semi: { ht: (teo.t_max - teo.t_min) / 2, hr: (teo.ratio_max - teo.ratio_min) / 2 },
       volumetrico: config.MODO_MAQUINA === "volumetrico", tgt: { t: obj.t_obj, r: obj.ratio_obj },
@@ -999,25 +1072,39 @@
     const c = (x, n) => x.toFixed(n).replace(".", ",");
     const fuente = obj.personal ? `tu diana (${d.buenos} shots buenos): 1:${c(ctx.tgt.r, 2)} en ${round(ctx.tgt.t)} s`
       : `la diana teórica para ${que} (tienes ${d.buenos} de ${DianaCalc.DIANA.MIN_SHOTS} shots buenos para usar la tuya)`;
-    const est = Object.assign(redondeoReceta(rec), { origen: "modelo", cafe, margen_t: round(m.et, 1), margen_p: round(m.ep, 1),
+    const mt = ModeloCalc.margenT(m, cafe, rec.molienda, rec.dosis);   // v1.16: rango según el café
+    const est = Object.assign(redondeoReceta(rec), { origen: "modelo", cafe, margen_t: round(mt, 1), margen_p: round(m.ep, 1),
       diana: obj.personal ? "tuya" : "teorica", buenos: d.buenos, lejos,
       confianza: d.evidencia === "sin datos" ? "baja" : d.evidencia, n: m.n,
-      explicacion: `Predicción del modelo: apunta a ${fuente}. Tu molino (${m.n} shots): ${c(Math.abs(m.b), 1)} s por número; margen real ± ${c(m.et, 1)} s.` });
+      explicacion: `Predicción del modelo: apunta a ${fuente}. Tu molino (${m.n} shots): ${c(Math.abs(m.b), 1)} s por número; margen ± ${c(mt, 1)} s para este café.` });
     if (exp) exp = Object.assign(redondeoReceta(exp), { palanca: exp.palanca, tipo: exp.tipo,
       de: exp.de === null ? null : round(exp.de, 2), a: exp.a === null ? null : round(exp.a, 2) });
-    return [est, exp];
+    return [est, exp, siguienteShot(m, ctx, rec, delCafe[delCafe.length - 1])];
+  }
+  /* v1.17 · = siguiente_shot() de recomendador.py (cálculo en modelo-calc.js: ModeloCalc.aprender) */
+  function siguienteShot(m, ctx, rec, u) {
+    const ultimo = { molienda: +u.molienda, dosis: +u.dosis, corteG: u.corte_manual ? +u.peso : null };
+    const x = ModeloCalc.aprender(m, ctx, ultimo, null, rec);
+    if (!x) return null;
+    const pal = x.palanca;
+    const de = { molienda: ultimo.molienda, dosis: ultimo.dosis, corte: ultimo.corteG }[pal];
+    const a = { molienda: x.molienda, dosis: x.dosis, corte: x.corte_g }[pal];
+    const seg = ModeloCalc.evaluar(m, ctx, rec.molienda, rec.dosis, rec.corte ? rec.peso : null);
+    return Object.assign(redondeoReceta(x), { palanca: pal, de: de === null || de === undefined ? null : round(de, 2),
+      a: a === null || a === undefined ? null : round(a, 2), sd_t: round(x.sd_t, 1), gusto_segura: round(seg.gusto, 1),
+      ventaja: round(x.gusto - seg.gusto, 2), igual_que_prediccion: pal === "segura" });
   }
 
   /* =========================== 7. rutas /api =========================== */
   function aShot(body) {
     const errs = [];
     // Como ShotIn: molienda, dosis, tiempo y peso obligatorios; primeras_gotas y molienda_anterior opcionales
-    for (const c of FLOATS) {
+    for (const c of MEDIDAS) {
       const opcional = c === "primeras_gotas" || c === "molienda_anterior";
       if (opcional && (body[c] === undefined || body[c] === null)) continue;
       if (typeof body[c] !== "number" || !Number.isFinite(body[c])) errs.push(`${c}: debe ser un número`);
     }
-    for (const [c, mn, mx] of [["intensidad", 0, 3], ["cuerpo", -2, 2], ["gusto", 0, 5]])
+    for (const [c, mn, mx] of [["intensidad", 0, 3], ["cuerpo", -2, 2], ["gusto", 0, 5], ...ESCALAS.map(e => [e, 0, 5])])
       if (body[c] !== undefined && !(Number.isInteger(body[c]) && body[c] >= mn && body[c] <= mx)) errs.push(`${c}: fuera de rango (${mn}-${mx})`);
     if (errs.length) throw new ApiError(422, errs);
     const vistas = [];
@@ -1032,6 +1119,10 @@
       primeras_gotas: body.primeras_gotas??0, flujo:body.flujo||"normal", color_final:body.color_final||"marron",
       grumos:body.grumos||"algunos",transicion:!!body.transicion,purgado:!!body.purgado,
       molienda_anterior:body.molienda_anterior??0,
+      // v1.14
+      uid: String(body.uid ?? ""), proceso: String(body.proceso ?? ""), variedad: String(body.variedad ?? ""),
+      acidez: body.acidez ?? 0, dulzor: body.dulzor ?? 0, amargor: body.amargor ?? 0, claridad: body.claridad ?? 0, balance: body.balance ?? 0,
+      rec_molienda: +body.rec_molienda || 0, rec_dosis: +body.rec_dosis || 0, rec_corte: !!body.rec_corte, rec_origen: String(body.rec_origen ?? ""),
     });
     s.cafe = nombreCanonico(s.cafe) || "Sin nombre";
     const prev=deCafe(s.cafe);
@@ -1040,6 +1131,13 @@
     if(s.purgado)s.transicion=false;
     if (s.canalizacion) s.plano = false;   // «Agrio y áspero a la vez» es un defecto propio
     normalizarIntensidad(s);               // sin defecto -> 0; con defecto -> 1..3
+    // v1.14 (= _a_shot de backend/app.py)
+    s.proceso = config.PROCESOS.includes(s.proceso.trim()) ? s.proceso.trim() : "";
+    s.variedad = s.variedad.split(/\s+/).filter(Boolean).join(" ").slice(0, 60);
+    s.uid = [...s.uid].filter(ch => /[\p{L}\p{N}-]/u.test(ch)).join("").slice(0, 40);
+    if (!s.rec_dosis || s.rec_dosis <= 0) Object.assign(s, { rec_molienda: 0, rec_dosis: 0, rec_corte: false, rec_origen: "" });
+    s.rec_origen = s.rec_origen.trim().slice(0, 20);
+    s.receta_seguida = ModeloCalc.recetaSeguida(s);
     const e = validar(s);
     if (e.length) throw new ApiError(422, e);
     return s;
@@ -1056,15 +1154,15 @@
     const cal = calibrar(deCafe(s.cafe));
     const k = cal && cal.retencion ? cal.retencion : config.RETENCION_G_POR_G;
     const agua = s.corte_manual ? estimarAgua(cargar(), k) : null;
-    const rec = diagnosticar(s, cal ? cal.s_por_paso : null, cal ? cal.retencion : null, cal ? cal.s_por_gramo : null, agua, deCafe(s.cafe));
+    const rec = diagnosticar(s, cal ? cal.s_por_paso : null, cal ? cal.retencion : null, cal ? cal.s_por_gramo : null, agua, deCafe(s.cafe), cargar());
     return { flujo:evaluarFlujo(s),shot: shotDict(s), objetivos: objetivos(s.tueste, s.perfil), diana: diana(s.cafe, s.tueste, s.perfil), recomendacion: rec, calibrado: !!(cal && cal.s_por_paso) };
   }
   /* Diana evolutiva (v1.10) de un café y «Hoy busco», como _diana() de backend/app.py */
   function diana(cafe, tueste, perfil) {
-    const teo = objetivos(tueste, perfil), d = DianaCalc.evolutiva(cafe ? deCafe(cafe) : [], teo, perfil);
+    const teo = objetivos(tueste, perfil), d = cafe ? dianaPara(cargar(), cafe, teo, perfil) : dianaPara([], "", teo, perfil);   // v1.15
     // Redondeada a 4 decimales para la respuesta, como a_dict() de core/diana.py
     const r4 = e => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, typeof v === "number" && !Number.isInteger(v) ? round(v, 4) : v]));
-    return { ...d, teorica: r4(d.teorica), actual: r4(d.actual), fantasmas: d.fantasmas.map(r4), estela: d.estela.map(r4),
+    return { ...d, teorica: r4(d.teorica), actual: r4(d.actual), partida: r4(d.partida), previa: d.previa ? r4(d.previa) : null, fantasmas: d.fantasmas.map(r4), estela: d.estela.map(r4),
       opacidades: config.DIANA.OPACIDADES.slice(0, d.fantasmas.length), objetivo_medida: DianaCalc.objetivoEfectivo(teo, d) };
   }
 
@@ -1089,7 +1187,7 @@
     const cal = calibrar(previos);
     const k = cal && cal.retencion ? cal.retencion : config.RETENCION_G_POR_G;
     const agua = s.corte_manual ? estimarAgua(shots.slice(0, indice), k) : null;
-    const rec = diagnosticar(s, cal ? cal.s_por_paso : null, cal ? cal.retencion : null, cal ? cal.s_por_gramo : null, agua, previos);
+    const rec = diagnosticar(s, cal ? cal.s_por_paso : null, cal ? cal.retencion : null, cal ? cal.s_por_gramo : null, agua, previos, shots.slice(0, indice));
     const mios = shots.map((x, i) => [i, x]).filter(([, x]) => x.cafe === s.cafe);
     const puntos = mios.map(([i, x]) => ({ id: i, tiempo: x.tiempo, ratio: round(ratio(x), 2), gusto: x.gusto,
       distancia: distanciaTotal(x), limpio: esLimpio(x), actual: i === indice }));
@@ -1123,6 +1221,7 @@
       dosis_preferida: [...config.DOSIS_PREFERIDA], dosis_habitual: config.DOSIS_HABITUAL,
       priorizar_ahorro: config.PRIORIZAR_AHORRO, preferir_mantener_molienda: config.PREFERIR_MANTENER_MOLIENDA,
       cafe_fresco_dias: config.CAFE_FRESCO_DIAS, cafe_pasado_dias: config.CAFE_PASADO_DIAS,
+      procesos: config.PROCESOS, variedades: config.VARIEDADES_SUGERIDAS, escalas_sabor: config.ESCALAS_SABOR,   // v1.14
     };
     if (metodo === "GET" && ruta === "/api/receta_recomendada") {
       const c = q.get("cafe");
@@ -1146,13 +1245,19 @@
     if (metodo === "POST" && ruta === "/api/analizar") return analisis(aShot(body));
     if (metodo === "POST" && ruta === "/api/shots") {
       const s = aShot(body), r = analisis(s), todos = cargar();
+      // v1.14: uid único y la predicción que había ANTES de este shot (solo con los anteriores)
+      if (!s.uid || todos.some(x => x.uid === s.uid)) s.uid = ModeloCalc.nuevoUid();
+      Object.assign(s, ModeloCalc.prediccionPrevia(todos, s, config.NUMERO_ALTO_ES_GRUESO));
       todos.push(s); guardarTodos(todos);
+      r.shot = shotDict(s);
       return r;
     }
     if (metodo === "GET" && ruta === "/api/shots") {
       let cafe = q.get("cafe");
       if (cafe !== null) cafe = nombreCanonico(cafe);
-      return cargar().map((s, i) => [s, i]).filter(([s]) => cafe === null || s.cafe === cafe).map(([s, i]) => shotDict(s, i));
+      const todos = cargar(), dup = ModeloCalc.posiblesDuplicados(todos);   // v1.14
+      return todos.map((s, i) => [s, i]).filter(([s]) => cafe === null || s.cafe === cafe)
+        .map(([s, i]) => Object.assign(shotDict(s, i), { duplicado_de: i in dup ? dup[i] : null }));
     }
     const mDel = ruta.match(/^\/api\/shots\/(\d+)$/);
     if (metodo === "DELETE" && mDel) {
@@ -1164,7 +1269,11 @@
     if (metodo === "GET" && ruta === "/api/cafes") return nombresCafes().map(n => {
       const ss = deCafe(n), u = ss[ss.length - 1];
       return { nombre: n, n: ss.length, origen: u.origen, tueste: u.tueste, perfil: u.perfil, notas_esperadas: u.notas_esperadas,
-        fecha_tueste: u.fecha_tueste, ultimo: shotDict(u) };
+        fecha_tueste: u.fecha_tueste,
+        // v1.14: el último que apuntaste para ese café
+        proceso: (ss.slice().reverse().find(x => x.proceso) || {}).proceso || "",
+        variedad: (ss.slice().reverse().find(x => x.variedad) || {}).variedad || "",
+        ultimo: shotDict(u) };
     });
     if (metodo === "GET" && ruta === "/api/calibracion") {
       const cafe = nombreCanonico(q.get("cafe") || ""), ss = deCafe(cafe), m = mejorReceta(ss);
@@ -1218,14 +1327,18 @@
     importarCSV(texto, modo) {
       const nuevos = leerCSV(texto);
       if (modo === "reemplazar") { guardarTodos(nuevos); return { anadidos: nuevos.length, repetidos: 0, total: nuevos.length }; }
-      const todos = cargar(), vistos = new Set(todos.map(huella));
+      const todos = cargar(), vistos = new Set(todos.map(huella)), uids = new Set(todos.map(s => s.uid));
       let anadidos = 0, repetidos = 0;
-      for (const s of nuevos) { if (vistos.has(huella(s))) repetidos++; else { todos.push(s); vistos.add(huella(s)); anadidos++; } }
+      for (const s of nuevos) {
+        if (vistos.has(huella(s)) || uids.has(s.uid)) repetidos++;
+        else { todos.push(s); vistos.add(huella(s)); uids.add(s.uid); anadidos++; }
+      }
       guardarTodos(todos);
       return { anadidos, repetidos, total: todos.length };
     },
   };
   /* Para las pruebas automáticas (node) */
   window.EspressoLabCore = { diana, diagnosticar, calibrar, estimarAgua, buscar, objetivos, desdeFila, nuevoShot, aCSV, leerCSV, config, evaluarFlujo, moliendaEfectiva, elegirAjuste, moliendaValidada,
-    validar, tipoDefecto, hayDefecto, cuerpoAceptable, esLimpio, normalizarIntensidad, recetaRecomendada, mejorReceta, panelRecetas, rutas };
+    validar, tipoDefecto, hayDefecto, cuerpoAceptable, esLimpio, normalizarIntensidad, recetaRecomendada, mejorReceta, panelRecetas, rutas,
+    sha1, uidEstable, asignarUids, cargar };
 })();

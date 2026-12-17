@@ -53,6 +53,7 @@ select option{color:#222;background:#fff}
 .hint{font-size:.75rem;color:var(--faint);margin:0}.hint b{color:var(--muted)}
 h3{margin:2px 0 0;font-family:var(--font-d);font-size:.9rem}
 .vt{font-size:.8rem;color:var(--muted);min-width:0}.vt b{color:var(--text)}
+.vt.vista{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}.vt.vista .chip{font-size:.72rem;padding:3px 9px}
 .plot{position:relative;min-height:0;min-width:0;overflow:hidden}
 .plot>svg{position:absolute;left:0;top:0;display:block}
 svg text{font-family:var(--font);fill:var(--muted);font-size:11px}
@@ -193,7 +194,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:var(--te
         <div class="ctl"><label>Molienda <b id="vMol"></b></label><input type="range" id="sMol"></div>
         <div class="ctl"><label>Peso seco (dosis) <b id="vDos"></b></label><input type="range" id="sDos"></div>
         <div class="ctl" id="ctlCorte"><label><span><input type="checkbox" id="sCorte"> Cortarlo a mano</span><b id="vCorte"></b></label><input type="range" id="sCorteG" min="14" max="50" step="1"></div>
-        <div class="ctl off"><label>Días desde el tueste <b>aún sin efecto</b></label><span class="hint">Se activará cuando sigas un mismo café varios días.</span></div>
+        <div class="ctl" id="ctlEdad"><label>Días desde el tueste <b id="vEdad"></b></label><input type="range" id="sEdad" min="0" max="45" step="1"><span class="hint" id="hEdad"></span></div>
         <div class="btns"><button class="btn ghost" id="cargaRec">★ Receta</button><button class="btn exp" id="cargaExp">◆ Experimento</button><button class="btn ghost" id="cargaReal">● Mejor real</button></div>
         <div class="nav"><button class="btn ghost" data-go="-1">‹ Cómo llegar</button><button class="btn" data-go="1">Receta de hoy ›</button></div>
       </aside>
@@ -212,7 +213,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:var(--te
         <div id="recReal"></div>
         <div class="nav"><button class="btn ghost" data-go="-1">‹ ¿Y si…?</button><button class="btn" data-go="1">Qué cambiar ›</button></div>
       </aside>
-      <div class="viz"><div class="vt">La app prueba moliendas (tu última ± 3 pasos) y dosis de la cesta, y elige la que el modelo predice <b>más cerca del centro</b> de la diana.</div><div class="plot" id="pReceta"></div><div class="leg" id="legReceta"></div></div>
+      <div class="viz"><div class="vt vista"><span class="chips" id="vistaReceta"><button class="chip on" data-v="diana">Diana</button><button class="chip" data-v="mapa">Mapa de recetas</button></span><span id="vtReceta">La app prueba moliendas (tu última ± 3 pasos) y dosis de la cesta, y elige la que el modelo predice <b>más cerca del centro</b> de la diana.</span></div><div class="plot" id="pReceta"></div><div class="leg" id="legReceta"></div></div>
     </section>
 
     <section class="step" data-step="6">
@@ -258,13 +259,13 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:var(--te
         <div class="nav"><button class="btn ghost" data-go="-1">‹ Qué cambiar</button><button class="btn" data-go="-6">Volver al inicio</button></div>
       </aside>
       <div class="viz" style="grid-template-rows:auto minmax(0,1fr) auto">
-        <div class="vt">Margen del tiempo a medida que guardas shots</div>
+        <div class="vt vista"><span class="chips" id="vistaConf"><button class="chip on" data-v="pvr">Predicho y real</button><button class="chip" data-v="curva">Margen</button></span><span id="vtConf"></span></div>
         <div class="plot" id="pCurva"></div>
         <div class="two" style="grid-auto-rows:auto">
           <div><h3>Lo que pesa de verdad</h3><ul class="clean" id="pesa"></ul></div>
           <div><h3>Lo que no usa</h3><ul class="clean">
             <li><b>Color final y grumos</b>: no cambiaban nada (quitados).</li>
-            <li><b>Días de tueste</b>: preparado, aún no separable del café.</li>
+            <li><b>Días de tueste</b>: solo cuando un café tiene shots de dos paquetes (≥ 7 días de diferencia); con un solo paquete no se distingue del ruido.</li>
             <li><b>Temperatura y humedad</b>: en casa varían poco.</li>
             <li><b>Preparación</b> (WDT, tampado): aún no se registra.</li></ul></div>
         </div>
@@ -277,10 +278,10 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.78rem;color:var(--te
     <ol id="formulas"></ol></div></div>
 </div>
 
-<script src="diana-calc.js?v=1.13.1"></script>
-<script src="modelo-calc.js?v=1.13.1"></script>
-<script src="modelo-pagina.js?v=1.13.1"></script>
-<script src="modelo-ui.js?v=1.13.1"></script>
+<script src="diana-calc.js?v=1.19.0"></script>
+<script src="modelo-calc.js?v=1.19.0"></script>
+<script src="modelo-pagina.js?v=1.19.0"></script>
+<script src="modelo-ui.js?v=1.19.0"></script>
 <script>
 /* Tema y colores de la app, y datos por la misma API. El alto lo pone la app (la página ocupa la ventana). */
 (function () {

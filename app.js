@@ -142,8 +142,20 @@ const DEFECTO_TXT = { ninguno: "Sin defectos", agrio: "Agrio", aspero: "Áspero"
 const cuerpoAceptable = c => c >= -1 && c <= 1;
 const esLimpio = s => tipoDefecto(s) === "ninguno" && cuerpoAceptable(s.cuerpo);
 
+/* v1.14 · datos para el motor estadístico. Si la API (o datos-locales.js del móvil) aún no los da, estos. */
+const PROCESOS_DEF = ["Lavado", "Natural", "Honey", "Anaeróbico", "Otro"];
+const ESCALAS_DEF = ["acidez", "dulzor", "amargor", "claridad", "balance"];
+const ESCALA_TXT = { acidez: "Acidez", dulzor: "Dulzor", amargor: "Amargor", claridad: "Claridad", balance: "Balance" };
+const SABOR_VACIO = { acidez: 0, dulzor: 0, amargor: 0, claridad: 0, balance: 0 };
+const escalas = () => (state.meta && state.meta.escalas_sabor) || ESCALAS_DEF;
+const hayMC = () => typeof ModeloCalc !== "undefined";
+const nuevoUid = () => (hayMC() && ModeloCalc.nuevoUid ? ModeloCalc.nuevoUid() : "");
+const REC_ORIGEN_TXT = { modelo: "la predicción", reglas: "la estimación", teorica: "la estimación", mejor: "tu mejor receta",
+  experimento: "el experimento", siguiente: "el siguiente shot", otra: "una receta que funcionó", sugerencia: "la sugerencia", buscar: "¿Qué buscas?" };
+
 const formVacio = () => ({
   cafe: "", origen: "", tueste: "Medio", perfil: "Equilibrado", notas_esperadas: "", fecha_tueste: "",
+  proceso: "", variedad: "", ...SABOR_VACIO, uid: nuevoUid(), rec: null,
   molienda: "", dosis: "", tiempo: "", peso: "",
   defecto: "Ninguno", intensidad: 0, cuerpo: 0, gusto: 3, notas_cata: [],
   plano: false, canalizacion: false, notas: "", corte_manual: false,
@@ -153,7 +165,7 @@ const formVacio = () => ({
 const CATA_VACIA = { tiempo: "", peso: "", defecto: "Ninguno", intensidad: 0, cuerpo: 0, gusto: 3,
                      notas_cata: [], plano: false, canalizacion: false, notas: "",
                      primeras_gotas: "", flujo: "normal", color_final: "marron", grumos: "algunos",
-                     transicion: false, purgado: false };
+                     transicion: false, purgado: false, ...SABOR_VACIO };
 /* ¿Se puede cortar a mano? Solo con la máquina que para sola y la opción activada en Mi equipo */
 const puedeCortar = () => esVolumetrico() && !!state.meta.puedo_cortar;
 const textoCorte = (g, s) => `corta a ≈ ${fmt(g, 0)} g${Number.isFinite(s) ? ` (~${fmt(s, 0)} s)` : ""}`;
@@ -206,6 +218,7 @@ function buildControls() {
       <path d="M9.5 5.5c4.5 5 2 13 7 19" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg>${v}</button>`).join("");
 
   aplicarMeta();
+  buildDatosV114();
 
   const opciones = {
     flowChoice: [["gota","Gota a gota"],["fino","Fino y lento"],["normal","Normal"],["rapido","Rápido y grueso"],["irregular","Irregular / salpica"]],
@@ -299,10 +312,60 @@ function buildControls() {
     const p = state.reco && state.reco.panel;
     if (!b || !p) return;
     const x = recetaDelPanel(p, b.dataset.pan);
-    if (x) aplicarReceta(x, PANEL_MSG[b.dataset.pan] || `Receta cargada (${x.gusto}/5 · ${perfilesTxt(x)})`);
+    const origen = { est: x && x.origen, mejor: "mejor", exp: "experimento", sig: "siguiente" }[b.dataset.pan] || "otra";   // v1.14
+    if (x) aplicarReceta(x, PANEL_MSG[b.dataset.pan] || `Receta cargada (${x.gusto}/5 · ${perfilesTxt(x)})`, origen);
   });
   $("#saveBtn").addEventListener("click", guardar);
   $("#applyBtn").addEventListener("click", usarSugerencia);
+}
+
+/* v1.14 · Proceso, variedad y perfil de sabor. Si el index.html (p. ej. el del móvil antiguo) no tiene
+   estos campos, no se pinta nada y los shots se guardan como siempre. */
+function buildDatosV114() {
+  const m = state.meta, f = () => state.form;
+  const proc = $("#proceso");
+  if (proc) {
+    proc.innerHTML = (m.procesos || PROCESOS_DEF).map(p => `<button type="button" data-v="${esc(p)}">${esc(p)}</button>`).join("");
+    proc.addEventListener("click", e => {
+      const b = e.target.closest("button[data-v]");
+      if (!b) return;
+      f().proceso = f().proceso === b.dataset.v ? "" : b.dataset.v;   // tocar otra vez = sin indicar
+      syncUI(); onFormChange("proceso");
+    });
+  }
+  const varInp = $("#variedad");
+  if (varInp) {
+    $("#variedadesList").innerHTML = (m.variedades || []).map(v => `<option value="${esc(v)}">`).join("");
+    varInp.addEventListener("input", () => { f().variedad = varInp.value; onFormChange("variedad"); });
+  }
+  const sab = $("#sabor");
+  if (sab) {
+    sab.innerHTML = escalas().map(k => `<div class="sabor-row"><span>${esc(ESCALA_TXT[k] || k)}</span>
+      <div class="seg" data-escala="${k}" role="group" aria-label="${esc(ESCALA_TXT[k] || k)} de 1 a 5">
+        ${[1, 2, 3, 4, 5].map(v => `<button type="button" data-v="${v}" aria-label="${esc(ESCALA_TXT[k] || k)} ${v}">${v}</button>`).join("")}
+      </div></div>`).join("");
+    sab.addEventListener("click", e => {
+      const b = e.target.closest("button[data-v]"), g = b && b.closest("[data-escala]");
+      if (!g) return;
+      const k = g.dataset.escala, v = Number(b.dataset.v);
+      f()[k] = f()[k] === v ? 0 : v;
+      syncUI(); onFormChange(k);
+    });
+  }
+}
+
+/* v1.14 · ¿Estás haciendo la receta que cargaste? (se guarda con el shot: receta_seguida) */
+function pintarRecSeguida() {
+  const el = $("#recSeguida"), f = state.form, r = f.rec;
+  if (!el) return;
+  el.hidden = !r;
+  if (!r) return;
+  const sigue = hayMC() ? ModeloCalc.recetaSeguida({ molienda: num(f.molienda), dosis: num(f.dosis),
+    corte_manual: puedeCortar() && f.corte_manual, rec_molienda: r.molienda, rec_dosis: r.dosis, rec_corte: r.corte }) : true;
+  el.className = "rec-seguida " + (sigue ? "ok" : "cambiada");
+  const txt = `molienda ${fmt(r.molienda, 2)} · ${fmt(r.dosis)} g${r.corte ? " · ✂" : ""}`;
+  el.innerHTML = sigue ? `Sigues ${esc(REC_ORIGEN_TXT[r.origen] || "la receta cargada")}: <b>${txt}</b>`
+    : `Has cambiado ${esc(REC_ORIGEN_TXT[r.origen] || "la receta cargada")} (<b>${txt}</b>): se guardará como receta propia`;
 }
 
 /* Textos que dependen de "Mi equipo" (modo de máquina y molino) */
@@ -407,6 +470,15 @@ function syncUI() {
   $("#cafe").value = f.cafe; $("#origen").value = f.origen;
   $("#notasEsp").value = f.notas_esperadas; $("#notas").value = f.notas;
   $("#fechaTueste").value = f.fecha_tueste;
+  // v1.14
+  mark("#proceso", f.proceso);
+  if ($("#variedad") && $("#variedad").value !== f.variedad) $("#variedad").value = f.variedad;
+  $$("#sabor [data-escala]").forEach(g => $$("button", g).forEach(b => b.classList.toggle("on", Number(b.dataset.v) === f[g.dataset.escala])));
+  if ($("#saborRes")) {
+    const hechas = escalas().filter(k => f[k] > 0);
+    $("#saborRes").textContent = hechas.length ? hechas.map(k => `${ESCALA_TXT[k] || k} ${f[k]}`).join(" · ") : "sin valorar";
+  }
+  pintarRecSeguida();
   actualizarEdad();
   pintarTostador();
   setAccent(f.perfil);
@@ -440,12 +512,23 @@ function actualizarEdad() {
 const reloadPast = debounce(async () => {
   const cafe = state.form.cafe.trim();
   state.past = cafe ? await api("/api/shots?cafe=" + encodeURIComponent(cafe)).catch(() => []) : [];
+  await cargarPrevia();
   renderTarget();
 }, 300);
+
+/* v1.15: punto de partida jerárquico de la diana (necesita TODOS los shots: lo calcula el servidor) */
+async function cargarPrevia() {
+  const f = state.form, cafe = (f.cafe || "").trim();
+  if (!cafe || !f.tueste || !f.perfil) { state.dianaPrev = null; return; }
+  const q = `cafe=${encodeURIComponent(cafe)}&tueste=${encodeURIComponent(f.tueste)}&perfil=${encodeURIComponent(f.perfil)}`;
+  const r = await api("/api/diana?" + q).catch(() => null);
+  state.dianaPrev = r ? r.previa : null;
+}
 
 async function refreshObjetivos() {
   const f = state.form;
   state.objetivos = await api(`/api/objetivos?tueste=${encodeURIComponent(f.tueste)}&perfil=${encodeURIComponent(f.perfil)}`).catch(() => null);
+  await cargarPrevia();
 }
 
 async function onFormChange(key) {
@@ -455,6 +538,7 @@ async function onFormChange(key) {
     $("#transicion").checked=state.form.transicion;
   }
   renderFlow();
+  pintarRecSeguida();   // v1.14
   if (key === "cafe" || key === "perfil" || key === "fecha_tueste") scheduleReco();
   if (key === "tueste" || key === "perfil") await refreshObjetivos();
   if (key === "cafe") reloadPast();
@@ -524,7 +608,8 @@ function elegirCafe(c, avisar = true) {
   const f = state.form;
   f.cafe = c.nombre;   // usa el nombre tal como está guardado
   Object.assign(f, { origen: c.origen, tueste: c.tueste, perfil: c.perfil,
-                     notas_esperadas: c.notas_esperadas, fecha_tueste: c.fecha_tueste || "" });
+                     notas_esperadas: c.notas_esperadas, fecha_tueste: c.fecha_tueste || "",
+                     proceso: c.proceso || "", variedad: c.variedad || "" });
   const recetaVacia = !String(f.molienda).trim() && !String(f.dosis).trim();
   if (recetaVacia) Object.assign(f, { molienda: fmt(c.ultimo.molienda, 2), dosis: fmt(c.ultimo.dosis, 2) });
   state.form.molienda_anterior = ultimaMoliendaMolino() ?? c.ultimo.molienda;   // v1.13: lo que hay en el molino
@@ -668,6 +753,7 @@ async function cargarReco() {
   if (id !== state.recoReq) return;
   state.reco = r;
   renderReco();
+  renderTarget();   // v1.18: la diana dibuja la zona de la predicción
 }
 
 /* v1.13 · Panel común de Dial-in › «Receta recomendada» y de «¿Qué buscas?» (recomendador.py ·
@@ -691,7 +777,25 @@ function palancaTxt(x) {
     const grueso = (x.a > x.de) === !!(state.meta && state.meta.numero_alto_es_grueso);
     return `Molienda ${fmt(x.de, 2)} → ${fmt(x.a, 2)} (más ${grueso ? "grueso" : "fino"})`;
   }
-  return x.a === null || x.a === undefined ? "Deja que pare sola (sin cortar)" : `Córtalo antes: ≈ ${fmt(x.a, 0)} g`;
+  if (x.palanca === "repetir") return "Repite tu último shot";
+  if (x.palanca === "segura") return "Haz la predicción de arriba";
+  if (x.a === null || x.a === undefined) return "Deja que pare sola (sin cortar)";
+  if (x.de !== null && x.de !== undefined) return `Corte ${fmt(x.de, 0)} → ${fmt(x.a, 0)} g (${x.a > x.de ? "más tarde" : "antes"})`;
+  return `Córtalo antes: ≈ ${fmt(x.a, 0)} g`;
+}
+
+/* v1.17 · «Siguiente shot»: desde tu último shot de este café, una sola cosa (o la predicción), la de
+   mejor nota esperada contando con que el tiempo puede salir ± margen (core/decision.py). */
+function cajaSiguiente(p) {
+  const x = p.siguiente;
+  if (!x) return "";
+  if (x.igual_que_prediccion) return `<div class="sig-box same"><div class="rb-txt"><small>Siguiente shot · recomendado</small>
+      <b>Haz la predicción de arriba</b><em>Contando con que el tiempo puede salir ± ${fmt(x.sd_t, 1)} s, ningún cambio de una sola cosa desde tu último shot la mejora en nota esperada.</em></div></div>`;
+  const mejor = x.ventaja >= 0.05 ? ` (la predicción: ${fmt(x.gusto_segura, 1)})` : "";
+  return `<div class="sig-box"><div class="rb-txt"><small>Siguiente shot · recomendado · un solo cambio desde tu último shot</small>
+      <b>${palancaTxt(x)}</b><span>${recetaLinea(x)} · nota esperada ${fmt(x.gusto_esperado, 1)}${mejor}</span>
+      <em>Cambia una sola cosa, así sabrás qué ha funcionado. La nota esperada ya cuenta con que el tiempo puede salir ± ${fmt(x.sd_t, 1)} s.</em></div>
+      <button type="button" class="btn primary small" data-pan="sig">Cargar</button></div>`;
 }
 
 function panelHero(p, { conCafe = false, boton = "Cargar" } = {}) {
@@ -721,6 +825,7 @@ function panelHero(p, { conCafe = false, boton = "Cargar" } = {}) {
   if (m) html += `<div class="reco-best${m.repite ? " same" : ""}"><div class="rb-txt"><small>Tu mejor receta real · ${m.gusto}/5 · ${esc((m.fecha || "").slice(0, 10))}</small>
       <span>${recetaLinea(m)}</span>${m.repite ? `<em>La diferencia con la predicción es menor que el margen: puedes repetir tu receta.</em>` : ""}</div>
       <button type="button" class="btn ghost small" data-pan="mejor">Cargar</button></div>`;
+  html += cajaSiguiente(p);   // v1.17
   const x = p.experimento;
   if (x) html += `<div class="exp-box"><div class="rb-txt"><small>Experimento · opcional · ${x.tipo === "hacia" ? "hacia la teórica" : "explorar"}</small>
       <b>${palancaTxt(x)}</b><span>${recetaLinea(x)} · nota esperada ${fmt(x.gusto_esperado, 1)} ± ${fmt(x.gusto_u, 1)}</span>
@@ -730,8 +835,8 @@ function panelHero(p, { conCafe = false, boton = "Cargar" } = {}) {
       <button type="button" class="btn exp small" data-pan="exp">Probar</button></div>`;
   return html;
 }
-const recetaDelPanel = (p, v) => (v === "est" ? p.estimacion : v === "mejor" ? p.mejor_real : v === "exp" ? p.experimento : p.otras[Number(v)]);
-const PANEL_MSG = { est: "Predicción cargada", mejor: "Tu mejor receta cargada", exp: "Experimento cargado" };
+const recetaDelPanel = (p, v) => (v === "est" ? p.estimacion : v === "mejor" ? p.mejor_real : v === "exp" ? p.experimento : v === "sig" ? p.siguiente : p.otras[Number(v)]);
+const PANEL_MSG = { est: "Predicción cargada", mejor: "Tu mejor receta cargada", exp: "Experimento cargado", sig: "Siguiente shot cargado" };
 
 function panelOtrasHint(p) {
   const quiere = p.perfil === "Equilibrado" ? "equilibrado" : minus(p.perfil);
@@ -768,13 +873,14 @@ function renderReco() {
 
 /* Rellena la Parte 3 con una receta del panel (la estimada o una de «Otras recetas»): molienda,
    peso seco, peso húmedo objetivo y el corte si lo hay. No toca «Hoy busco», el diagnóstico ni la cata. */
-function aplicarReceta(r, que = "Receta cargada") {
+function aplicarReceta(r, que = "Receta cargada", origen = "") {
   const f = state.form;
   if (!r || r.molienda === null || r.molienda === undefined) return;
   const nuevos = { molienda: fmt(r.molienda, 2), dosis: fmt(r.dosis, 2), peso: fmt(r.peso, 1) };
   const cambiados = Object.keys(nuevos).filter(k => String(f[k]) !== nuevos[k]);
   Object.assign(f, nuevos);
   f.corte_manual = puedeCortar() && !!r.corte;
+  f.rec = { molienda: Number(r.molienda), dosis: Number(r.dosis), corte: f.corte_manual, origen };   // v1.14
   syncUI();
   onFormChange("molienda");
   cambiados.forEach(k => { const el = $(`.inst[data-key="${k}"]`); el.classList.remove("changed"); void el.offsetWidth; el.classList.add("changed"); });
@@ -793,6 +899,11 @@ function shotPayload() {
     flujo: f.flujo, color_final: f.color_final, grumos: f.grumos,
     transicion: f.transicion, purgado: f.purgado, molienda_anterior: f.molienda_anterior,
     notas_esperadas: f.notas_esperadas.trim(), notas: f.notas.trim(), fecha_tueste: f.fecha_tueste,
+    // v1.14 · datos para el motor estadístico
+    uid: f.uid || "", proceso: f.proceso || "", variedad: (f.variedad || "").trim(),
+    ...Object.fromEntries(escalas().map(k => [k, f[k] || 0])),
+    rec_molienda: f.rec ? f.rec.molienda : 0, rec_dosis: f.rec ? f.rec.dosis : 0,
+    rec_corte: !!(f.rec && f.rec.corte), rec_origen: f.rec ? f.rec.origen || "" : "",
   };
 }
 function recetaCompleta() {
@@ -892,13 +1003,27 @@ function renderTarget() {
   if (clave !== dianaClave) { DianaDibujo.parar(dianaUI); dianaUI.hasta = null; dianaClave = clave; }
   DianaDibujo.dibujar({
     el: $("#target"), obj: state.objetivos || a?.objetivos, shots: state.past, perfil: state.form.perfil,
+    prev: a?.diana?.previa ?? state.dianaPrev ?? null,   // v1.15
     cafe: state.form.cafe,
     cur: a ? { t: a.shot.tiempo, r: a.shot.ratio } : null,
     nx: sig ? { t: sig.tiempo_objetivo, r: sig.peso / sig.dosis } : null,
     // shot que estás introduciendo: el panel dice si, al guardarlo, moverá tu diana
     curShot: a ? { ...state.form, tiempo: a.shot.tiempo, dosis: a.shot.dosis, peso: a.shot.peso } : null,
+    ...zonaPrediccion(),   // v1.18
     ui: dianaUI,
   });
+}
+
+/* v1.18 · Zona donde caerá la predicción (rango del 80 %: ± 1,28 · margen) y el siguiente shot.
+   Solo con la predicción del modelo para el café y el perfil que tienes elegidos. */
+function zonaPrediccion() {
+  const p = state.reco && state.reco.panel, e = p && p.estimacion;
+  if (!e || e.origen !== "modelo" || p.perfil !== state.form.perfil || !e.margen_t) return {};
+  const z = 1.2816, d = Number(e.dosis);
+  const pred = { t: Number(e.tiempo), r: Number(e.ratio), mt: z * e.margen_t,
+                 mr: e.corte ? 0.03 : z * (e.margen_p || 0) / d };   // cortado a mano: el peso lo decides tú
+  const x = p.siguiente;
+  return { pred, sig: x && !x.igual_que_prediccion ? { t: Number(x.tiempo), r: Number(x.ratio) } : null };
 }
 
 function renderMeters() {
@@ -941,6 +1066,8 @@ async function guardar(ev) {
     const tag = $(".live-tag");
     tag.classList.add("saved"); tag.lastChild.textContent = "guardado";
     toast(`Shot de «${res.shot.cafe}» guardado`);
+    state.form.uid = nuevoUid();   // v1.14: el siguiente shot es otro shot
+    state.form.rec = null; pintarRecSeguida();
     if (res.recomendacion.diagnostico === "Shot conseguido") cremaBurst(btn);
     await loadCafes();
     state.form.cafe = res.shot.cafe; state.appliedCafe = res.shot.cafe;
@@ -965,6 +1092,7 @@ function usarSugerencia() {
   if (Math.abs(num(f.dosis) - n.dosis) > 0.01) changed.push("dosis");
   Object.assign(f, { molienda: fmt(n.molienda, 2), dosis: fmt(n.dosis, 2) }, CATA_VACIA,
                 { notas_cata: [], corte_manual: !!n.corte });
+  f.rec = { molienda: Number(n.molienda), dosis: Number(n.dosis), corte: puedeCortar() && !!n.corte, origen: "sugerencia" };   // v1.14
   syncUI();
   state.targetMsg = esVolumetrico() && n.corte
     ? { h: `Molienda ${fmt(n.molienda, 2)} · ${fmt(n.dosis)} g → ${textoCorte(n.peso, n.tiempo_objetivo)}`,
@@ -1005,7 +1133,8 @@ function cargarEnDial({ cafe, molienda, dosis, peso, objetivo, msg, corte = fals
   const c = cafe ? state.cafes.find(x => x.nombre === cafe) : null;
   if (c) {
     Object.assign(f, { cafe: c.nombre, origen: c.origen, tueste: c.tueste,
-                       notas_esperadas: c.notas_esperadas, fecha_tueste: c.fecha_tueste || "" });
+                       notas_esperadas: c.notas_esperadas, fecha_tueste: c.fecha_tueste || "",
+                       proceso: c.proceso || "", variedad: c.variedad || "" });
     state.appliedCafe = c.nombre;
   }
   if (molienda !== null && molienda !== undefined) f.molienda = fmt(molienda, 2);
@@ -1013,6 +1142,8 @@ function cargarEnDial({ cafe, molienda, dosis, peso, objetivo, msg, corte = fals
   if (peso !== null && peso !== undefined) f.peso = fmt(peso, 1);
   if (objetivo) f.perfil = objetivo;
   Object.assign(f, CATA_VACIA, { notas_cata: [], corte_manual: puedeCortar() && !!corte });
+  if (molienda !== null && molienda !== undefined && dosis !== null && dosis !== undefined)   // v1.14
+    f.rec = { molienda: Number(molienda), dosis: Number(dosis), corte: f.corte_manual, origen: "buscar" };
   state.analysis = null;
   state.targetMsg = msg;
   syncUI();
@@ -1144,10 +1275,17 @@ async function renderHistorial() {
     tl.innerHTML = `<div class="card empty-state"><svg viewBox="0 0 64 64"><path d="M12 22h34l-4 26q-1 6-7 6H23q-6 0-7-6z"/><path d="M46 28q10 0 9 8t-11 8"/><path d="M24 8q-3 5 0 9M32 6q-3 5 0 9"/></svg><p>Aún no hay shots guardados. Ve a <b>Dial-in</b> y guarda el primero.</p></div>`;
     return;
   }
+  // v1.14 · posibles duplicados (misma receta, tiempo y peso en pocos minutos): solo se avisa
+  const dupIdx = hayMC() && ModeloCalc.posiblesDuplicados ? ModeloCalc.posiblesDuplicados(all) : {};
+  const dupDe = new Map(Object.entries(dupIdx).map(([i, j]) => [all[Number(i)].id, all[j].id]));
   const numero = new Map();
   const porCafe = {};
   all.forEach(s => { porCafe[s.cafe] = (porCafe[s.cafe] || 0) + 1; numero.set(s.id, porCafe[s.cafe]); });
-  tl.innerHTML = shots.slice().reverse().map((s, i) => {
+  const nDup = shots.filter(s => dupDe.has(s.id)).length;
+  const banner = nDup ? `<div class="card dup-banner"><b>${nDup === 1 ? "1 posible duplicado" : nDup + " posibles duplicados"}</b> ·
+      misma receta, tiempo y peso que el shot anterior, guardados con menos de 10 minutos de diferencia.
+      Si es el mismo shot guardado dos veces, borra el que sobre con la papelera: si no, cuenta doble en tu diana y en el modelo.</div>` : "";
+  tl.innerHTML = banner + shots.slice().reverse().map((s, i) => {
     const tipo = tipoDefecto(s), inten = INTENSIDAD_TXT[s.intensidad] ? " · " + INTENSIDAD_TXT[s.intensidad].toLowerCase() : "";
     const tag = (tipo === "agrio_aspero" ? `<span class="tag chan">Agrio y áspero${inten}</span>`
       : tipo === "agrio" ? `<span class="tag sour">Agrio${inten}</span>`
@@ -1158,6 +1296,7 @@ async function renderHistorial() {
     const score = [1, 2, 3, 4, 5].map(v => `<i class="${v <= s.gusto ? "on" : ""}"></i>`).join("");
     const edad = s.dias_tueste !== null && s.dias_tueste !== undefined ? ` · día ${s.dias_tueste} del tueste` : "";
     const busco = s.perfil !== "Equilibrado" ? ` · buscabas ${esc(minus(s.perfil))}${s.logrado ? " ✓" : ""}` : "";
+    const dup = dupDe.has(s.id) ? `<span class="tag dup" title="Misma receta, tiempo y peso que el #${numero.get(dupDe.get(s.id))}">¿Duplicado del #${numero.get(dupDe.get(s.id))}?</span>` : "";
     return `<div class="shot" data-open="${s.id}" role="button" tabindex="0" aria-label="Ver el shot #${numero.get(s.id)} de ${esc(s.cafe)}" style="animation-delay:${Math.min(i, 12) * 35}ms; --accent:${color(s.perfil)}">
       <span class="num">#${numero.get(s.id)}</span>
       <div class="t"><b>${esc(s.cafe)}</b><span>${esc(s.fecha || "")}${busco}${edad}</span></div>
@@ -1165,7 +1304,7 @@ async function renderHistorial() {
       <div class="m"><small>Seco → húmedo</small>${fmt(s.dosis)}→${fmt(s.peso)} g${s.corte_manual ? ` <span class="cut" title="Lo cortaste tú">✂</span>` : ""}</div>
       <div class="m"><small>Tiempo</small>${fmt(s.tiempo, 0)} s</div>
       <div class="m"><small>Ratio</small>1:${s.ratio.toFixed(2)}</div>
-      <div class="tagcell"><div class="tags">${tag}${notas || (tag ? "" : `<span class="tag ok">Sin defectos</span>`)}</div><div class="score" title="Te gustó ${s.gusto}/5">${score}</div></div>
+      <div class="tagcell"><div class="tags">${dup}${tag}${notas || (tag ? "" : `<span class="tag ok">Sin defectos</span>`)}</div><div class="score" title="Te gustó ${s.gusto}/5">${score}</div></div>
       <button type="button" class="del" data-id="${s.id}" aria-label="Eliminar shot"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button>
     </div>`;
   }).join("");
@@ -1182,7 +1321,8 @@ async function abrirDetalle(id) {
   const vol = esVolumetrico();
   $("#sheetTitle").textContent = `${s.cafe} · shot #${d.numero}`;
   $("#sheetSub").textContent = [s.fecha, s.perfil !== "Equilibrado" ? "buscabas " + minus(s.perfil) : "buscabas equilibrio",
-                                s.dias_tueste != null ? `día ${s.dias_tueste} del tueste` : ""].filter(Boolean).join(" · ");
+                                s.dias_tueste != null ? `día ${s.dias_tueste} del tueste` : "",
+                                s.proceso || "", s.variedad || ""].filter(Boolean).join(" · ");
   const it = (lbl, val, cls = "") => `<div class="nx ${cls}"><small>${lbl}</small><b>${val}</b></div>`;
   const tipo = s.tipo_defecto || tipoDefecto(s);
   const t0 = s.primeras_gotas > 0 ? s.primeras_gotas : null;
@@ -1213,7 +1353,9 @@ async function abrirDetalle(id) {
       <div class="sh-cata"><div class="score big-score" title="Te gustó ${s.gusto}/5">${beans}</div><b>${s.gusto}/5</b></div>
       <div class="tags">${notas}</div>
       <div class="tags" style="margin-top:6px">${defTag}${cuerpoTag}</div>
+      ${saborDetalle(s)}
       ${s.notas ? `<p class="sh-line">«${esc(s.notas)}»</p>` : ""}</section>
+    ${prediccionDetalle(s)}
     <section class="sh-sec"><h3>Valoración</h3>
       <span class="badge ${good ? "good" : /canalizaci/i.test(r.diagnostico) ? "bad" : ""}">${esc(r.diagnostico)}</span>
       <p class="sh-action">${esc(r.accion)}</p><p class="sh-line">${esc(r.motivo)}</p>
@@ -1238,6 +1380,30 @@ async function abrirDetalle(id) {
   requestAnimationFrame(() => sh.classList.add("open"));
   if (!history.state || !history.state.sheet) history.pushState({ sheet: true }, "");
   $(".sheet-x").focus({ preventScroll: true });
+}
+
+/* v1.14 · Perfil de sabor del shot (si lo valoraste) */
+function saborDetalle(s) {
+  const ks = escalas().filter(k => s[k] > 0);
+  return ks.length ? `<div class="tags" style="margin-top:6px">${ks.map(k => `<span class="tag note">${esc(ESCALA_TXT[k] || k)} ${s[k]}/5</span>`).join("")}</div>` : "";
+}
+
+/* v1.14 · Lo que predijo la app ANTES de este shot frente a lo que salió */
+function prediccionDetalle(s) {
+  const r = s.receta_seguida ? `<p class="sh-line">✓ Hiciste exactamente ${esc(REC_ORIGEN_TXT[s.rec_origen] || "la receta cargada")}.</p>`
+    : s.rec_dosis > 0 ? `<p class="sh-line">Cargaste ${esc(REC_ORIGEN_TXT[s.rec_origen] || "una receta")} (molienda ${fmt(s.rec_molienda, 2)} · ${fmt(s.rec_dosis)} g) pero la cambiaste.</p>` : "";
+  if (!(s.pred_tiempo > 0)) return r ? `<section class="sh-sec"><h3>Predicción</h3>${r}</section>` : "";
+  const barra = (lo, hi, pt, real) => {
+    const a = Math.min(lo, real) - 2, b = Math.max(hi, real) + 2, x = v => ((v - a) / (b - a) * 100).toFixed(1) + "%";
+    return `<div class="pred-bar"><span class="rng" style="left:${x(lo)};width:calc(${x(hi)} - ${x(lo)})"></span>
+      <span class="pt" style="left:${x(pt)}"></span><span class="real ${real < lo || real > hi ? "fuera" : ""}" style="left:${x(real)}"></span></div>`;
+  };
+  const dentro = (v, lo, hi) => v >= lo && v <= hi ? "dentro del rango" : "fuera del rango";
+  const t = `<div class="pred-line"><span class="sh-line">Tiempo: esperaba <b>${fmt(s.pred_tiempo, 0)} s</b> (${fmt(s.pred_t_lo, 0)}–${fmt(s.pred_t_hi, 0)}) · salió <b>${fmt(s.tiempo, 0)} s</b>, ${dentro(s.tiempo, s.pred_t_lo, s.pred_t_hi)}</span>${barra(s.pred_t_lo, s.pred_t_hi, s.pred_tiempo, s.tiempo)}</div>`;
+  const p = s.corte_manual ? `<p class="mini">Lo cortaste: el peso no se compara con el previsto si paraba sola (≈ ${fmt(s.pred_peso, 0)} g).</p>`
+    : `<div class="pred-line"><span class="sh-line">Peso: esperaba <b>${fmt(s.pred_peso, 0)} g</b> (${fmt(s.pred_p_lo, 0)}–${fmt(s.pred_p_hi, 0)}) · salió <b>${fmt(s.peso, 0)} g</b>, ${dentro(s.peso, s.pred_p_lo, s.pred_p_hi)}</span>${barra(s.pred_p_lo, s.pred_p_hi, s.pred_peso, s.peso)}</div>`;
+  return `<section class="sh-sec"><h3>Predicción antes del shot</h3>${t}${p}${r}
+    <p class="mini">Lo que esperaba la app con la molienda y la dosis que usaste, antes de ver el resultado (rango del 80 %). Sirve para medir cuánto acierta el modelo.</p></section>`;
 }
 
 function cerrarDetalle(desdeHistorial = false) {
@@ -1486,6 +1652,7 @@ async function renderAjustes() {
     </div>`).join("")
     : `<p class="empty-small">Aún no hay ninguna. Se guarda una copia automática cada vez que instalas una actualización.</p>`;
   rellenarEquipo(a.equipo);
+  renderImportar();
 }
 
 async function revisarPaquete(file) {
@@ -1528,6 +1695,126 @@ async function instalarPaquete() {
     state.updFile = null;
     $("#updFile").value = "";
   }
+}
+
+/* ---------- 10b. Importar shots del móvil (v1.14.1, solo PC) ---------- */
+function impBox(html, cls = "") {
+  const box = $("#impBox");
+  box.className = "upd " + cls;
+  box.innerHTML = html;
+  box.hidden = false;
+}
+
+async function enviarCSV(path, file) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "text/csv" }, body: file });
+  let data = null;
+  try { data = await res.json(); } catch { /* sin cuerpo */ }
+  if (!res.ok) throw errorDe(res, data);
+  return data;
+}
+
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+function listaShots(lista) {
+  return `<ul>${lista.map(s => `<li>${esc(s.fecha || "sin fecha")} · ${esc(s.cafe)} · ${fmt(+s.molienda)} · ${fmt(+s.dosis)} g → ${fmt(+s.peso)} g en ${fmt(+s.tiempo)} s · ${s.gusto}/5</li>`).join("")}</ul>`;
+}
+
+async function renderImportar() {
+  if (!$("#impHist")) return;
+  let r;
+  try { r = await api("/api/importar/historial"); } catch { return; }
+  const h = r.historial;
+  $("#impInfo").textContent = h.length ? `última: ${h[0].fecha}` : "una vez al mes";
+  $("#impHist").innerHTML = h.length ? `<details class="imp-hist"><summary>Importaciones anteriores (${h.length})</summary>
+    ${h.map((e, i) => `<div class="bk"><b>${esc(e.fecha)}</b>
+      <span>${e.deshecha ? "deshecha · " : ""}${e.modo === "combinar" ? "combinada" : "reemplazó"} · ${e.antes} → ${e.despues} shots · ${plural(e.nuevos, "nuevo", "nuevos")}${e.quitados ? ` · ${e.quitados} quitados` : ""}${e.archivo ? ` · ${esc(e.archivo)}` : ""}</span>
+      ${i === h.findIndex(x => !x.deshecha) ? `<button type="button" class="btn danger small" id="impUndo">Deshacer esta importación</button>` : ""}
+    </div>`).join("")}</details>` : "";
+}
+
+async function revisarCSV(file, quitar = false) {
+  if (!file) return;
+  state.impFile = file;
+  if (!/\.csv$/i.test(file.name)) { impBox(`<h3>Archivo no válido</h3><p>Elige el archivo .csv exportado desde el móvil.</p>`, "err"); return; }
+  impBox(`<h3><span class="spinner"></span>Leyendo ${esc(file.name)}…</h3>`);
+  try {
+    const r = await enviarCSV(`/api/importar/revisar?quitar_duplicados=${quitar}`, file);
+    state.impRev = r;
+    const avisos = r.avisos.length ? `<details><summary>⚠ ${plural(r.avisos.length, "aviso", "avisos")}</summary><ul>${r.avisos.map(a => `<li>${esc(a)}</li>`).join("")}</ul></details>` : "";
+    const soloPc = r.solo_pc ? `<p>⚠ <b>${plural(r.solo_pc, "shot está", "shots están")} solo en el PC</b> (no en el archivo). Con «Reemplazar» se quitan; con «Combinar» se conservan.</p>
+      <details><summary>Ver cuáles</summary>${listaShots(r.lista_solo_pc)}</details>` : "";
+    const camb = r.cambiados ? `<details><summary>${plural(r.cambiados, "shot cambiado", "shots cambiados")} en el móvil (p. ej. cata corregida)</summary>${listaShots(r.lista_cambiados)}</details>` : "";
+    const dup = r.duplicados || quitar ? `<label class="switch"><input type="checkbox" id="impDup" ${quitar ? "checked" : ""}><span class="track"></span>Quitar ${plural(r.duplicados, "posible duplicado", "posibles duplicados")} del archivo</label>
+      ${r.lista_duplicados.length ? `<details><summary>Ver cuáles</summary>${listaShots(r.lista_duplicados)}</details>` : ""}` : "";
+    const cafes = r.cafes_nuevos.map(c => `${esc(c.cafe)} (${c.n})`).join(", ");
+    impBox(`<div class="vers">${r.en_pc} → <span>${r.tras_reemplazar} shots</span></div>
+      <p>El archivo tiene <b>${r.en_archivo}</b> shots${r.desde ? ` (${esc(r.desde.slice(0, 10))} → ${esc(r.hasta.slice(0, 10))})` : ""}:
+        <b>${plural(r.nuevos, "nuevo", "nuevos")}</b>, ${r.ya_estaban} ya estaban${r.cambiados ? `, ${r.cambiados} cambiados` : ""}.</p>
+      ${r.nuevos ? `<details><summary>Nuevos${cafes ? `: ${cafes}` : ""}</summary>${listaShots(r.lista_nuevos)}</details>` : ""}
+      ${camb}${soloPc}${dup}${avisos}
+      <div class="hero-btns">
+        <button type="button" class="btn primary" id="impReemplazar" ${r.solo_pc ? 'data-ojo="1"' : ""}>Reemplazar con el móvil (${r.tras_reemplazar})</button>
+        ${r.solo_pc || r.cambiados ? `<button type="button" class="btn ghost" id="impCombinar">Combinar (${r.tras_combinar})</button>` : ""}
+        <button type="button" class="btn ghost" id="impCancel">Cancelar</button>
+      </div>
+      <p class="set-p">Reemplazar: tu historial del PC queda igual que el del móvil. Combinar: conserva los del PC y añade solo los nuevos.</p>`);
+  } catch (e) {
+    impBox(`<h3>No se puede importar</h3><p>${esc(e.message)}</p>${e.detalle ? `<p class="set-p">${esc(e.detalle)}</p>` : ""}`, "err");
+    $("#impFile").value = ""; state.impFile = null;
+  }
+}
+
+async function aplicarCSV(modo) {
+  const file = state.impFile;
+  if (!file) return;
+  const quitar = !!$("#impDup")?.checked;
+  impBox(`<h3><span class="spinner"></span>Guardando una copia e importando…</h3>`);
+  try {
+    const r = await enviarCSV(`/api/importar/aplicar?modo=${modo}&quitar_duplicados=${quitar}&nombre=${encodeURIComponent(file.name)}`, file);
+    impBox(`<h3>✓ Importado</h3><p>${r.antes} → <b>${r.despues}</b> shots · ${plural(r.nuevos, "nuevo", "nuevos")}${r.quitados ? ` · ${r.quitados} quitados` : ""}${r.duplicados_quitados ? ` · ${r.duplicados_quitados} duplicados quitados` : ""}.</p>
+      <p class="set-p">Copia de antes: data/importaciones/${esc(r.copia)}. Recargando…</p>`, "ok");
+    setTimeout(() => location.reload(), 1500);
+  } catch (e) {
+    impBox(`<h3>No se ha importado</h3><p>${esc(e.message)}</p><p class="set-p">Tus shots no han cambiado.</p>`, "err");
+  } finally { state.impFile = null; $("#impFile").value = ""; }
+}
+
+async function deshacerImportacion(b) {
+  if (!b.classList.contains("confirm")) {
+    b.classList.add("confirm"); b.textContent = "¿Seguro? Pulsa otra vez para deshacer"; return;
+  }
+  b.disabled = true;
+  const pedir = forzar => api(`/api/importar/deshacer${forzar ? "?forzar=true" : ""}`, { method: "POST" });
+  try {
+    let r;
+    try { r = await pedir(false); } catch (e) {
+      if (e.detalle !== "cambios" || !confirm(e.message + "\n\n¿Deshacer igualmente? (se guarda una copia del estado actual)")) throw e;
+      r = await pedir(true);
+    }
+    impBox(`<h3>↩ Importación deshecha</h3><p>Vuelves a tener ${r.shots} shots, como antes del ${esc(r.fecha)}. Recargando…</p>`, "ok");
+    setTimeout(() => location.reload(), 1500);
+  } catch (e) { toast(e.message, true); b.disabled = false; }
+}
+
+function bindImportar() {
+  const input = $("#impFile"), drop = $("#impDrop");
+  if (!input || !drop) return;   // móvil: tiene su propia importación (movil.js)
+  input.addEventListener("change", () => revisarCSV(input.files[0]));
+  ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(t => drop.addEventListener(t, () => drop.classList.remove("over")));
+  drop.addEventListener("drop", e => { e.preventDefault(); revisarCSV(e.dataTransfer.files[0]); });
+  $("#impBox").addEventListener("click", e => {
+    const rep = e.target.closest("#impReemplazar");
+    if (rep) {
+      if (rep.dataset.ojo && !rep.classList.contains("confirm")) {
+        rep.classList.add("confirm"); rep.textContent = `Se quitan ${state.impRev.solo_pc} del PC · pulsa otra vez`; return;
+      }
+      aplicarCSV("reemplazar");
+    }
+    if (e.target.closest("#impCombinar")) aplicarCSV("combinar");
+    if (e.target.closest("#impCancel")) { $("#impBox").hidden = true; state.impFile = null; input.value = ""; }
+  });
+  $("#impBox").addEventListener("change", e => { if (e.target.id === "impDup") revisarCSV(state.impFile, e.target.checked); });
+  $("#impHist").addEventListener("click", e => { const b = e.target.closest("#impUndo"); if (b) deshacerImportacion(b); });
 }
 
 async function esperarReinicio(version, reinicio, aviso) {
@@ -1607,6 +1894,7 @@ async function guardarEquipo(ev) {
 
 function bindAjustes() {
   const input = $("#updFile"), drop = $("#drop");
+  bindImportar();
   input.addEventListener("change", () => revisarPaquete(input.files[0]));
   ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach(t => drop.addEventListener(t, () => drop.classList.remove("over")));
